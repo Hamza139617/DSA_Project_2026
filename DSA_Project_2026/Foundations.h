@@ -86,7 +86,67 @@ class RingQueue {
 
 private:
 
-public:
+	T* arr;
+	int cap;
+	int tail;
+	int head;
+	int count;
 
+public:
+	RingQueue() {
+		cap = 4;
+		tail = 0;
+		head = 0;
+		count = 0;
+
+		arr = new T[cap];
+	}
+
+
+	// if count >= cap then resize
+	// else if count < cap then increment add
+
+
+	void push(T& data) {
+
+		if (count >= cap) {
+			T* temp = new T[cap * 2];
+			
+			if (head < tail) {
+				for (int i = head; i < tail; i++) {
+					temp[i - head] = arr[i];
+				}
+			}
+			else if(head > tail){
+				for (int i = head; i < cap; i++) {
+					temp[i - head] = arr[i];
+				}
+
+				for (int i = 0; i < tail; i++) {
+					temp[head + i] = arr[i];
+				}
+			}
+
+			delete[] arr;
+			arr = temp;
+
+			cap *= 2;
+			head = 0;
+			tail = count;
+		}
+
+		arr[tail] = data;
+		tail = (tail + 1) % cap;
+		count++;
+
+	}
+
+	T pop() {
+		if (tail == head || count == 0) return;
+
+		T data = arr[head];
+		head = (head + 1) % cap;
+		return data;
+	}
 
 };
