@@ -17,7 +17,7 @@ public:
 	void push(T data);
 	T& get(int i);
 	int getSize() const;
-	void remmoveAt(int i);
+	void removeAt(int i);
 	~DynArray();
 };
 

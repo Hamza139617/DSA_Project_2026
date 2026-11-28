@@ -46,3 +46,29 @@ T& DynArray<T>::get(int i) {
 
 	return arr[i];
 }
+
+template <typename T>
+int DynArray<T>::getSize() const {
+	return size;
+}
+
+template <typename T>
+void DynArray<T>::removeAt(int i) {
+	if (i < 0 || i > size || size == 0) return;
+
+
+	for (int pos = i; pos < size; pos++) { // for taking the elemenet on the right and putting it on the position , repeating this until the last element
+		arr[pos] = arr[pos + 1];
+	}
+
+	size--;
+
+}
+
+
+template <typename T>
+DynArray<T>::~DynArray() {
+	delete[] arr;
+	size = 0;
+	cap = 0;
+}
