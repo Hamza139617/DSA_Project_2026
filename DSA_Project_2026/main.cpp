@@ -3,14 +3,15 @@
 #include "Foundations.h"
 
 
+bool smaller(const int& a, const int& b) {
+	if (a < b) return true;
+	else return false;
+}
+
 int main() {
 
 	{
-		DynArray<int> tw;
-		tw.push(1);
-		tw.push(2);
-		tw.push(3);
-		tw.push(4);
+
 
 	}
 
