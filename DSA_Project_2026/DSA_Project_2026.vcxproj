@@ -20,9 +20,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AllocTracker.h" />
+    <ClInclude Include="Foundations.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="AllocTracker.cpp" />
+    <ClCompile Include="Foundations.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
