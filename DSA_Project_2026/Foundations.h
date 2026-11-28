@@ -217,17 +217,17 @@ private:
 	int size;
 	unsigned int (*hashFn)(const K&);
 
-	int bucketOf(const K& key, int count) const {
+	int bucketOf(const K& key, int count) const { // for generating the key
 		return static_cast<int>(hashFn(key) % static_cast<unsigned int>(count));
 	}
 
-	Node** makeTable(int count) {
+	Node** makeTable(int count) { // for making the table
 		Node** t = new Node * [count];
 		for (int i = 0; i < count; i++) t[i] = nullptr;
 		return t;
 	}
 
-	void appendToChain(Node** t, int count, Node* node) {
+	void appendToChain(Node** t, int count, Node* node) { // either for placing at the start or at the end
 		int b = bucketOf(node->key, count);
 		node->next = nullptr;
 		if (t[b] == nullptr) {
