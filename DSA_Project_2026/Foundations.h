@@ -1,8 +1,7 @@
 #pragma once
+#include<iostream>
+using namespace std;
 
-
-// this is basically for the creation of the basic data structures such as the dynamic array 
-// as well as the stack and also the rest.
 
 template <typename T>
 class DynArray {
@@ -12,42 +11,82 @@ private:
 	int size;
 
 public:
-	DynArray();
-	
-	void push(T data);
-	T& get(int i);
-	int getSize() const;
-	void removeAt(int i);
-	~DynArray();
+	DynArray() {
+		cap = 4;                 // 4 matches the spec's example (4 -> 8)
+		size = 0;
+		arr = new T[cap];
+	}
+
+	void push(const T& data) {
+		if (size >= cap) {
+			T* bigger = new T[cap * 2];            // one new block, one copy
+			for (int i = 0; i < size; i++) bigger[i] = arr[i];
+			delete[] arr;
+			arr = bigger;
+			cap *= 2;
+		}
+		arr[size] = data;
+		size++;
+	}
+
+	T& get(int i) {
+		if (i < 0 || i >= size) throw "DynArray::get index out of range";
+		return arr[i];
+	}
+
+	int getSize() const { return size; }
+	int getCap() const { return cap; }          
+
+	void removeAt(int i) {
+		if (i < 0 || i >= size) throw "DynArray::removeAt index out of range";
+		for (int pos = i; pos < size - 1; pos++) arr[pos] = arr[pos + 1];
+		size--;
+	}
+
+	~DynArray() {
+		
+		delete[] arr;
+	}
 };
 
-template <class T> 
-class RingQueue {
-private:
-	T* arr;
-	int cap;
-	int size;
 
-public:
-	void push(const T&);
-	T pop();
-	T& get(int i);
-	int getSize() const;
-};
-
-
-template <class T>
+template <typename T>
 class Stack {
 private:
-	DynArray<T>* arr;
-	
+
+	DynArray<T> arr;
 
 public:
-	void push(const T&);
-	void pop();
-	T& top();
-	bool empty() const;
+	Stack() {
+		arr = new DynArray<T>();
+	}
+
+	void push(const T& data) {
+		arr->push(data);
+	}
+
+	T pop() {
+		int index = arr->getSize();
+
+		if(index == 0) throw "Stack::stack is currently empty";
+
+		T data = arr->get(index - 1);
+
+		arr->removeAt(index - 1);
+
+		return data;
+
+	}
 
 
 };
 
+template <typename T>
+class RingQueue {
+
+private:
+
+public:
+
+
+};
