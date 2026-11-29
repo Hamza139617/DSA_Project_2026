@@ -437,12 +437,12 @@ public:
 	int getSize() const { return items.getSize(); }
 };
 
-inline char toLowerChar(char c) {
+ char toLowerChar(char c) {
 	if (c >= 'A' && c <= 'Z') return static_cast<char>(c + 32);
 	return c;
 }
 
-inline int compareIgnoreCase(const std::string& a, const std::string& b) {
+ int compareIgnoreCase(const std::string& a, const std::string& b) {
 	int n = static_cast<int>(a.size() < b.size() ? a.size() : b.size());
 	for (int i = 0; i < n; i++) {
 		char x = toLowerChar(a[i]);
