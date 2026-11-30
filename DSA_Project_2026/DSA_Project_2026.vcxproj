@@ -21,6 +21,7 @@
   <ItemGroup>
     <ClInclude Include="AllocTracker.h" />
     <ClInclude Include="AVLTree.h" />
+    <ClInclude Include="Document.h" />
     <ClInclude Include="Foundations.h" />
   </ItemGroup>
   <ItemGroup>
