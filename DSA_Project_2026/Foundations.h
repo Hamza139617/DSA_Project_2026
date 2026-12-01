@@ -361,6 +361,27 @@ public:
 		return false;
 	}
 
+	void collectKeys(DynArray<K>& out) const {
+		for (int b = 0; b < bucketCount; b++) {
+			const Node* cur = table[b];
+			while (cur != nullptr) {
+				out.push(cur->key);
+				cur = cur->next;
+			}
+		}
+	}
+
+	void collectValues(DynArray<V>& out) const {
+		for (int b = 0; b < bucketCount; b++) {
+			const Node* cur = table[b];
+			while (cur != nullptr) {
+				out.push(cur->value);
+				cur = cur->next;
+			}
+		}
+	}
+
+
 	int getSize() const { return size; }
 	int getBucketCount() const { return bucketCount; }
 };
