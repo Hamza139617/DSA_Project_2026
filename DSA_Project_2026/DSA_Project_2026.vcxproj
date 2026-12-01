@@ -23,6 +23,7 @@
     <ClInclude Include="AVLTree.h" />
     <ClInclude Include="Document.h" />
     <ClInclude Include="Foundations.h" />
+    <ClInclude Include="Operation.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="AllocTracker.cpp" />
