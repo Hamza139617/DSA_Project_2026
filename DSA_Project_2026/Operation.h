@@ -15,11 +15,11 @@ void resetLineIds() {
 	nextLineId = 1;
 }
 
-const int OP_INSERT = 0;
+const int OP_INSERT = 0;	// constants for documenting the number fo insert operation
 const int OP_DELETE = 1;
 const int OP_EDIT = 2;
 
-struct Operation {
+struct Operation {// the clas would be used for documenting and represent the opration
 	int type;
 	unsigned long long lineId;
 	unsigned long long anchorId;
@@ -66,20 +66,20 @@ Operation makeEditOp(unsigned long long lineId, const std::string& oldText, cons
 	return op;
 }
 
-Operation inverseOf(const Operation& op) {
+Operation inverseOf(const Operation& op) {	// op insrt will be confverted to delete op and delete will be ocnverted to insnert op
 	if (op.type == OP_INSERT) return makeDeleteOp(op.lineId, op.anchorId, op.newText, op.newAuthor);
 	if (op.type == OP_DELETE) return makeInsertOp(op.lineId, op.anchorId, op.oldText, op.oldAuthor);
 	return makeEditOp(op.lineId, op.newText, op.oldText, op.newAuthor, op.oldAuthor);
 }
 
-std::string describeOp(const Operation& op) {
+std::string describeOp(const Operation& op) {	// for showing the type of op
 	std::string kind = "EditLine";
 	if (op.type == OP_INSERT) kind = "InsertLine";
 	else if (op.type == OP_DELETE) kind = "DeleteLine";
 	return kind + "(L" + std::to_string(op.lineId) + ")";
 }
 
-bool isValidAuthor(const std::string& author) {
+bool isValidAuthor(const std::string& author) { // checking if a athor is valid
 	int length = static_cast<int>(author.size());
 	if (length < 1 || length > MAX_AUTHOR_LENGTH) return false;
 	for (int i = 0; i < length; i++) {
