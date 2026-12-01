@@ -4,7 +4,7 @@
 #include "AVLTree.h"
 #include "Operation.h"
 
-class DocText {
+class DocText {	// a cls represneting the text oft the doument
 private:
 	AVLTree tree;
 	HashMap<unsigned long long, AVLNode*> lineMap;
@@ -19,7 +19,7 @@ public:
 	}
 
 	DocText(const DocText& other) : tree(other.tree), lineMap(hashId) {
-		rebuildMap(); // the copied nodes are new objects, so the map must point at them
+		rebuildMap(); // the coped nodes are new objects, so the map must point at them
 	}
 
 	DocText& operator=(const DocText& other) {
@@ -42,7 +42,7 @@ public:
 		return *found;
 	}
 
-	bool applyOp(const Operation& op) {
+	bool applyOp(const Operation& op) { // for applying specific operations
 		if (op.type == OP_INSERT) {
 			if (lineMap.contains(op.lineId)) return false;
 
@@ -81,7 +81,7 @@ public:
 		return out;
 	}
 
-	std::string authorsText() const {
+	std::string authorsText() const {	// for creting summary of how much the lines each other owns
 		DynArray<std::string> names;
 		DynArray<int> counts;
 
@@ -126,7 +126,7 @@ public:
 		return a == nullptr && b == nullptr;
 	}
 
-	bool checkInvariants(const std::string& name, std::string& problem) const {
+	bool checkInvariants(const std::string& name, std::string& problem) const { // for checking if the class is proper or not
 		if (!tree.checkInvariants(problem)) {
 			int colon = static_cast<int>(problem.find(": "));
 			if (colon >= 0) problem.insert(colon + 2, name + ", ");
