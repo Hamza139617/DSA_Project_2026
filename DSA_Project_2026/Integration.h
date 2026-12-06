@@ -23,11 +23,21 @@ class Integration : public DocumentHooks {
     Blocklist& blocklist;
     BPlusSearchIndex<3>& searchIndex;
     GraphIntegration* graphs;
+
+    static SearchIndex& requireIndex(SearchIndex* index) {
+        if (index == nullptr) throw "Search index cannot be null";
+        return *index;
+    }
+
 public:
     Integration(Blocklist& list, BPlusSearchIndex<3>& index,
         GraphIntegration* graphLayer = nullptr)
         : blocklist(list), searchIndex(index), graphs(graphLayer) {
     }
+
+    Integration(Blocklist& list, SearchIndex* index,
+        GraphIntegration* graphLayer = nullptr)
+        : Integration(list, requireIndex(index), graphLayer) {}
 
     void warnLine(const Document&, int number,
         const std::string& text, std::ostream& out) override {

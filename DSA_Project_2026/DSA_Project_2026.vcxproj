@@ -31,9 +31,16 @@
     <ClInclude Include="Integration.h" />
     <ClInclude Include="InvariantChecker.h" />
     <ClInclude Include="Operation.h" />
+    <ClInclude Include="Search.h" />
+    <ClInclude Include="SearchIndex.h" />
+    <ClInclude Include="Tokenizer.h" />
+    <ClInclude Include="BloomFilter.h" />
+    <ClInclude Include="Blocklist.h" />
+    <ClInclude Include="Explorer.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="AllocTracker.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>18.0</VCProjectVersion>
