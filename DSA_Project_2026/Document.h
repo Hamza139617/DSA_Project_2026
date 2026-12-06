@@ -48,6 +48,22 @@ private:
         store.retain(head);
     }
 
+    Document(const std::string& n, unsigned long long id,
+        CommitStore& history, int tick,
+        DocumentHooks* integration = nullptr)
+        : name(n), fileId(id), store(history), head(nullptr),
+        text(new DocText()), lastModified(tick),
+        binned(false), hooks(integration) {
+
+        head = store.createRoot(tick);
+        store.retain(head);
+    }
+
+    Document(const std::string& n, unsigned long long id,
+        CommitStore& history, DocumentHooks* integration = nullptr)
+        : Document(n, id, history, now(), integration) {
+    }
+
     static unsigned long long idOf(const AVLNode* line) {
         return line == nullptr ? 0 : line->lineId;
     }
