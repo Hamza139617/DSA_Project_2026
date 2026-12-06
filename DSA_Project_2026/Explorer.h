@@ -194,6 +194,23 @@ void markBinned(ExplorerNode* node, bool status) {
         markBinned(node->children.get(i), status);
     }
 }
+void notifyBinChange(ExplorerNode* node, bool status) {
+    if (documentHooks == nullptr)
+        return;
+
+    if (!node->isFolder) {
+        if (status)
+            documentHooks->documentBinned(*node->document);
+        else
+            documentHooks->documentRestored(*node->document);
+
+        return;
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        notifyBinChange(node->children.get(i), status);
+    }
+}
 
 void addPaths(ExplorerNode* node) {
     pathTable.insert(getAbsolutePath(node), node);
@@ -298,6 +315,20 @@ bool checkSubtree(
     return true;
 }
 
+void purgeSubtree(ExplorerNode* node) {
+    if (documentHooks == nullptr)
+        return;
+
+    if (!node->isFolder) {
+        documentHooks->purgeFile(node->fileId);
+        return;
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        purgeSubtree(node->children.get(i));
+    }
+}
+
 public:
     void setDocumentHooks(DocumentHooks* hooks) {
         documentHooks = hooks;
@@ -372,8 +403,7 @@ ExplorerNode* resolvePath(const std::string& path) const {
     std::string part = "";
 
     for (int i = 0; i <= static_cast<int>(path.size()); i++) {
-        if (i == path.size() || path[i] == '/') {
-
+if (i == static_cast<int>(path.size()) || path[i] == '/'){
             if (part != "") {
                 if (!node->isFolder)
                     return nullptr;
@@ -579,6 +609,10 @@ void newDocument(const std::string& name, int tick) {
 
     nextFileId++;
     documentCount++;
+
+    if (documentHooks != nullptr) {
+    documentHooks->documentCreated(*file->document);
+}
 
     std::cout << "created " << name
               << " (F" << file->fileId << ")\n";
@@ -811,6 +845,8 @@ void rm(const std::string& name) {
     binEntries.push(entry);
     markBinned(node, true);
 
+    notifyBinChange(node, true);
+
     std::cout << "moved " << node->name;
 
     if (node->isFolder)
@@ -907,6 +943,8 @@ void restore(int binId) {
     addPaths(node);
     markBinned(node, false);
 
+    notifyBinChange(node, false);
+
     binEntries.removeAt(index);
 
     std::cout << "restored " << getAbsolutePath(node);
@@ -937,7 +975,8 @@ void emptybin() {
 
         documents += countDocuments(node);
 
-        deleteTree(node);
+purgeSubtree(node);
+deleteTree(node);
     }
 
     binRoot->children = DynArray<ExplorerNode*>();
@@ -1020,6 +1059,10 @@ Document* fork(const std::string& sourceName,
 
     nextFileId++;
     documentCount++;
+
+    if (documentHooks != nullptr) {
+    documentHooks->indexFork(*copied);
+}
 
     std::cout << "created " << newName
               << " (F" << file->fileId
