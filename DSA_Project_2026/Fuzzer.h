@@ -165,6 +165,7 @@ inline bool runSeededFuzzer(FuzzEngine& engine, unsigned long long seed,
         script << command << '\n';
         script.flush();
         if (!script) { out << "error: cannot write " << filename << '\n'; return false; }
+        
         FuzzAnswers buffer(rng, script);
         std::istream answers(&buffer);
         bool accepted = engine.execute(command, answers);
