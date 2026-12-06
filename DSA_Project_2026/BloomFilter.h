@@ -6,13 +6,11 @@
 
 class BloomHashes
 {
-private:
     std::uint32_t first;
     std::uint32_t second;
 
 public:
-    explicit BloomHashes(const std::string& token)
-        : first(hashString(token)), second(5381)
+    explicit BloomHashes(const std::string& token) : first(hashString(token)), second(5381)
     {
         for (unsigned char byte : token)
         {
@@ -30,7 +28,6 @@ public:
 
 class BloomFilter
 {
-private:
     int bitCount;
     int hashCount;
     int byteCount;
@@ -53,9 +50,7 @@ private:
 public:
     explicit BloomFilter(int bits = 32768, int hashes = 3)
         : bitCount(bits), hashCount(hashes), byteCount(bytesNeeded(bits, hashes)),
-          bytes(new unsigned char[byteCount]())
-    {
-    }
+          bytes(new unsigned char[byteCount]()){}
 
     BloomFilter(const BloomFilter& other)
         : BloomFilter(other.bitCount, other.hashCount)
