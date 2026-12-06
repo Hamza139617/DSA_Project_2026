@@ -48,6 +48,12 @@ private:
 
     unsigned long long nextFileId;
     int documentCount;
+    CommitStore commitStore;
+    DocumentHooks* documentHooks = nullptr;
+
+    Document* createDocument(const std::string& name, unsigned long long fileId, int tick) {
+        return new Document(name, fileId, commitStore, tick, documentHooks);
+    }
 
     void deleteTree(ExplorerNode* node) {
     if (node == nullptr)
@@ -57,10 +63,7 @@ private:
         deleteTree(node->children.get(i));
     }
 
-    if (!node->isFolder) {
-        delete node->document;
-    }
-
+    delete node->document;
     delete node;
 }
 Explorer(const Explorer& other);
@@ -149,13 +152,6 @@ void removePaths(ExplorerNode* node) {
         removePaths(node->children.get(i));
     }
 }
-void removePaths(ExplorerNode* node) {
-    pathTable.remove(getAbsolutePath(node));
-
-    for (int i = 0; i < node->children.getSize(); i++) {
-        removePaths(node->children.get(i));
-    }
-}
 int countDocuments(ExplorerNode* node) const {
     if (!node->isFolder)
         return 1;
@@ -219,6 +215,20 @@ bool isLive(ExplorerNode* node) const {
 }
 
 public:
+    void setDocumentHooks(DocumentHooks* hooks) {
+        documentHooks = hooks;
+    }
+
+    CommitStore& getCommitStore() { return commitStore; }
+
+    ExplorerNode* findLiveFile(unsigned long long fileId) const {
+        DynArray<ExplorerNode*> files;
+        getLiveFiles(files);
+        for (int i = 0; i < files.getSize(); ++i)
+            if (files.get(i)->fileId == fileId) return files.get(i);
+        return nullptr;
+    }
+
     Explorer() : pathTable(hashString) {
         root = new ExplorerNode("/", true);
         currentDir = root;
