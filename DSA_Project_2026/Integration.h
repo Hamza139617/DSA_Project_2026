@@ -32,7 +32,7 @@ class Integration : public DocumentHooks {
     BPlusSearchIndex<3>& searchIndex;
     GraphIntegration* graphs;
 
-    static SearchIndex& requireIndex(SearchIndex* index) {
+    static SearchIndex& requireIndex(SearchIndex* index) {// checks if the search index is valid or not
         if (index == nullptr) throw "Search index cannot be null";
         return *index;
     }
@@ -49,16 +49,16 @@ public:
     }
 
     bool canEmbed(const Document& doc, const std::string& target,
-        std::string& cycle) const override {
+        std::string& cycle) const override {// checks wether embedding is possible or not
         cycle.clear();
         return graphs != nullptr && graphs->canEmbed(doc, target, cycle);
     }
 
     void warnLine(const Document&, int number,
-        const std::string& text, std::ostream& out) override {
+        const std::string& text, std::ostream& out) override {// gives warning if a blocked word is found
         out << blocklist.warningsForLine(number, text);
     }
-    int blockedLines(const Document& doc) const override {
+    int blockedLines(const Document& doc) const override { // counts the lines containing blocked words
         return blocklist.countBlockedLines(doc.getText());
     }
     bool validateSave(const Document& doc, const DocText& candidate,
@@ -70,7 +70,7 @@ public:
             searchIndex.applySavedOp(doc.getFileId(), ops.get(i));
         if (graphs) graphs->saved(doc, ops);
     }
-    int linksOut(const Document& doc) const override {
+    int linksOut(const Document& doc) const override {	// gets the number of outgoing links
         return graphs ? graphs->linksOut(doc) : 0;
     }
     int backlinks(const Document& doc) const override {

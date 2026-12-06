@@ -9,10 +9,12 @@ class FuzzRandom {
     unsigned long long state;
 public:
     explicit FuzzRandom(unsigned long long seed) : state(seed & 0x7fffffffULL) {}
+    // initializes the random generator with a given seed
     unsigned int next() {
         state = (state * 1103515245ULL + 12345ULL) & 0x7fffffffULL;
         return static_cast<unsigned int>(state);
     }
+    // selects a random number within the given range
     int choose(int n) { return static_cast<int>((next() >> 8) % static_cast<unsigned int>(n)); }
 };
 
@@ -52,7 +54,7 @@ class FuzzAnswers : public std::streambuf {
     std::ostream& script;
     char buffer[5];
 protected:
-    int_type underflow() override {
+    int_type underflow() override {// generates keep or take answer for merge conflicts
         if (gptr() && gptr() < egptr()) return traits_type::to_int_type(*gptr());
         const char* answer = random.choose(2) == 0 ? "keep\n" : "take\n";
         for (int i = 0; i < 5; ++i) buffer[i] = answer[i];
@@ -123,7 +125,7 @@ inline std::string fuzzCommand(FuzzEngine& engine, const FuzzState& state,
 }
 
 inline bool runSeededFuzzer(FuzzEngine& engine, unsigned long long seed,
-    int count, std::ostream& out = std::cout) {
+    int count, std::ostream& out = std::cout) {// runs random commands and checks for any inconsistancy
     if (count < 0 || !engine.fresh()) {
         out << "error: fuzz requires an empty engine and a non-negative count\n";
         return false;
@@ -136,7 +138,7 @@ inline bool runSeededFuzzer(FuzzEngine& engine, unsigned long long seed,
     checker.start();
     for (int step = 0; step < count; ++step) {
         FuzzState state;
-        engine.snapshot(state);
+        engine.snapshot(state);// gets the current state of the system
         const std::string command = fuzzCommand(engine, state, rng, step);
         script << command << '\n';
         script.flush();

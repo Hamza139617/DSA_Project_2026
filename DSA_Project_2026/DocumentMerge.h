@@ -14,8 +14,8 @@ struct MergeWarning {
 };
 
 inline int chooseMergeAnswer(const Operation& op, const AVLNode* current,
-    std::istream& in, std::ostream& out, bool echo) {
-    std::string kind = op.type == OP_DELETE ? "delete vs edit" :
+    std::istream& in, std::ostream& out, bool echo) {// identifies the type of conflict between operations
+    std::string kind = op.type == OP_DELETE ? "delete vs edit" :// asks the user wether to keep take or abort
         current == nullptr ? "edit vs delete" : "edit vs edit";
     out << "conflict on L" << op.lineId << " (" << kind << ")\n";
     out << "  current : ";
@@ -42,7 +42,7 @@ inline int chooseMergeAnswer(const Operation& op, const AVLNode* current,
 }
 
 inline bool Document::merge(const Document& incoming, std::istream& in,
-    std::ostream& out, bool echoAnswers) {
+    std::ostream& out, bool echoAnswers) {// stores incoming commits in stack for correct order
     if (this == &incoming) return fail(out, "a document cannot be merged into itself");
     if (incoming.binned) return fail(out, incoming.name + " is in the recycle bin");
     if (binned) return fail(out, name + " is in the recycle bin");
