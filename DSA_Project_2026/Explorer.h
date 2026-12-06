@@ -32,6 +32,17 @@ private:
     ExplorerNode* root;
     ExplorerNode* currentDir;
     ExplorerNode* currentFile;
+    ExplorerNode* binRoot;
+
+    struct BinEntry {
+    int binId;
+    ExplorerNode* node;
+    ExplorerNode* originalParent;
+    std::string originalName;
+    std::string originalParentPath;
+};
+    DynArray<BinEntry> binEntries;
+    int nextBinId;
 
     HashMap<std::string, ExplorerNode*> pathTable;
 
@@ -44,6 +55,10 @@ private:
 
     for (int i = 0; i < node->children.getSize(); i++) {
         deleteTree(node->children.get(i));
+    }
+
+    if (!node->isFolder) {
+        delete node->document;
     }
 
     delete node;
@@ -78,6 +93,131 @@ static bool byFileId(ExplorerNode* const& left,
     return left->fileId < right->fileId;
 }
 
+std::string getExtension(const std::string& name) const {
+    for (int i = static_cast<int>(name.size()) - 1; i >= 0; i--) {
+        if (name[i] == '.') {
+            return name.substr(i);
+        }
+    }
+
+    return "";
+}
+
+struct ListingEntry {
+    ExplorerNode* node;
+    int group;
+
+    std::string textKey;
+    int numberKey;
+
+    bool numeric;
+    bool descending;
+};
+
+static bool compareListing(const ListingEntry& a,
+                           const ListingEntry& b) {
+    if (a.group != b.group)
+        return a.group < b.group;
+
+    if (a.numeric) {
+        if (a.descending)
+            return a.numberKey > b.numberKey;
+
+        return a.numberKey < b.numberKey;
+    }
+
+    int result = compareIgnoreCase(a.textKey, b.textKey);
+
+    if (a.descending)
+        return result > 0;
+
+    return result < 0;
+}
+
+void detachChild(ExplorerNode* parent, ExplorerNode* child) {
+    for (int i = 0; i < parent->children.getSize(); i++) {
+        if (parent->children.get(i) == child) {
+            parent->children.removeAt(i);
+            return;
+        }
+    }
+}
+void removePaths(ExplorerNode* node) {
+    pathTable.remove(getAbsolutePath(node));
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        removePaths(node->children.get(i));
+    }
+}
+void removePaths(ExplorerNode* node) {
+    pathTable.remove(getAbsolutePath(node));
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        removePaths(node->children.get(i));
+    }
+}
+int countDocuments(ExplorerNode* node) const {
+    if (!node->isFolder)
+        return 1;
+
+    int count = 0;
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        count += countDocuments(node->children.get(i));
+    }
+
+    return count;
+}
+
+ExplorerNode* findStagedDocument(ExplorerNode* node) {
+    if (!node->isFolder) {
+        if (node->document->hasStagedChanges())
+            return node;
+
+        return nullptr;
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        ExplorerNode* found =
+            findStagedDocument(node->children.get(i));
+
+        if (found != nullptr)
+            return found;
+    }
+
+    return nullptr;
+}
+
+void markBinned(ExplorerNode* node, bool status) {
+    if (!node->isFolder) {
+        node->document->setBinned(status);
+        return;
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        markBinned(node->children.get(i), status);
+    }
+}
+
+void addPaths(ExplorerNode* node) {
+    pathTable.insert(getAbsolutePath(node), node);
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        addPaths(node->children.get(i));
+    }
+}
+
+bool isLive(ExplorerNode* node) const {
+    while (node != nullptr) {
+        if (node == root)
+            return true;
+
+        node = node->parent;
+    }
+
+    return false;
+}
+
 public:
     Explorer() : pathTable(hashString) {
         root = new ExplorerNode("/", true);
@@ -88,9 +228,13 @@ public:
         documentCount = 0;
 
         pathTable.insert("/", root);
+
+        binRoot = new ExplorerNode("Recycle Bin", true);
+        nextBinId = 1;
     }
     ~Explorer() {
     deleteTree(root);
+    deleteTree(binRoot);
 }
 
     std::string getAbsolutePath(ExplorerNode* node) const {
@@ -412,5 +556,306 @@ void getLiveFiles(DynArray<ExplorerNode*>& out) const {
     }
 
     stableSort(out, byFileId);
+}
+
+void props(const std::string& name) const {
+    ExplorerNode* file = resolvePath(name);
+
+    if (file == nullptr) {
+        std::cout << "error: " << name
+                  << " does not exist\n";
+        return;
+    }
+
+    if (file->isFolder) {
+        std::cout << "error: only files have properties\n";
+        return;
+    }
+
+    std::cout << "name: " << file->name << "\n";
+    std::cout << "extension: " << getExtension(file->name) << "\n";
+    std::cout << "lines: " << file->document->getLineCount() << "\n";
+    std::cout << "size: " << file->document->sizeInBytes() << " bytes\n";
+    std::cout << "last modified: t=" 
+              << file->document->getLastModified() << "\n";
+
+    if (file->starred)
+        std::cout << "starred: yes\n";
+    else
+        std::cout << "starred: no\n";
+}
+
+void ls(const std::string& sortBy = "name",
+        const std::string& order = "asc") const {
+
+    DynArray<ListingEntry> entries;
+
+    for (int i = 0; i < currentDir->children.getSize(); i++) {
+
+        ExplorerNode* node = currentDir->children.get(i);
+
+        ListingEntry entry;
+
+        entry.node = node;
+        entry.numeric = false;
+        entry.descending = (order == "desc");
+        entry.numberKey = 0;
+        entry.textKey = node->name;
+
+        if (node->isFolder) {
+            entry.group = 1;
+            entry.descending = false;
+        }
+        else {
+            if (node->starred)
+                entry.group = 0;
+            else
+                entry.group = 2;
+
+            if (sortBy == "size") {
+                entry.numeric = true;
+                entry.numberKey = node->document->sizeInBytes();
+            }
+            else if (sortBy == "modified") {
+                entry.numeric = true;
+                entry.numberKey = node->document->getLastModified();
+            }
+            else if (sortBy == "ext") {
+                entry.textKey = getExtension(node->name);
+            }
+        }
+
+        entries.push(entry);
+    }
+
+    stableSort(entries, compareListing);
+
+    for (int i = 0; i < entries.getSize(); i++) {
+
+        ExplorerNode* node = entries.get(i).node;
+
+        if (node->isFolder) {
+            std::cout << "  " << node->name << "/\n";
+        }
+        else {
+            if (node->starred)
+                std::cout << "* ";
+            else
+                std::cout << "  ";
+
+            std::cout << node->name << "    "
+                      << node->document->getLineCount() << " lines    "
+                      << node->document->sizeInBytes() << " B    "
+                      << "t=" << node->document->getLastModified()
+                      << "\n";
+        }
+    }
+}
+
+void rm(const std::string& name) {
+    ExplorerNode* node = resolvePath(name);
+
+    if (node == nullptr) {
+        std::cout << "error: " << name
+                  << " does not exist\n";
+        return;
+    }
+
+    if (node == root) {
+        std::cout << "error: cannot remove root\n";
+        return;
+    }
+
+    ExplorerNode* staged = findStagedDocument(node);
+
+    if (staged != nullptr) {
+        std::cout << "error: " << staged->name
+                  << " has staged changes; save or discard first\n";
+        return;
+    }
+
+    BinEntry entry;
+
+    entry.binId = nextBinId++;
+    entry.node = node;
+    entry.originalParent = node->parent;
+    entry.originalName = node->name;
+    entry.originalParentPath = getAbsolutePath(node->parent);
+
+    ExplorerNode* temp = currentDir;
+
+    while (temp != nullptr) {
+        if (temp == node) {
+            currentDir = node->parent;
+            currentFile = nullptr;
+            break;
+        }
+
+        temp = temp->parent;
+    }
+
+    temp = currentFile;
+
+    while (temp != nullptr) {
+        if (temp == node) {
+            currentFile = nullptr;
+            break;
+        }
+
+        temp = temp->parent;
+    }
+
+    removePaths(node);
+    detachChild(node->parent, node);
+
+    node->parent = binRoot;
+    binRoot->children.push(node);
+
+    binEntries.push(entry);
+    markBinned(node, true);
+
+    std::cout << "moved " << node->name;
+
+    if (node->isFolder)
+        std::cout << "/";
+
+    std::cout << " to the recycle bin as item "
+              << entry.binId << "\n";
+}
+
+void bin() const {
+    if (binEntries.getSize() == 0) {
+        std::cout << "the bin is empty\n";
+        return;
+    }
+
+    for (int i = 0; i < binEntries.getSize(); i++) {
+        const BinEntry& entry = binEntries.get(i);
+
+        std::cout << entry.binId << " "
+                  << entry.originalName;
+
+        if (entry.node->isFolder)
+            std::cout << "/";
+
+        std::cout << " from "
+                  << entry.originalParentPath;
+
+        if (entry.node->isFolder) {
+            std::cout << " ("
+                      << countDocuments(entry.node)
+                      << " documents)";
+        }
+
+        std::cout << "\n";
+    }
+}
+
+void restore(int binId) {
+    int index = -1;
+
+    for (int i = 0; i < binEntries.getSize(); i++) {
+        if (binEntries.get(i).binId == binId) {
+            index = i;
+            break;
+        }
+    }
+
+    if (index == -1) {
+        std::cout << "error: the bin has no item "
+                  << binId << "\n";
+        return;
+    }
+
+    BinEntry entry = binEntries.get(index);
+
+    ExplorerNode* node = entry.node;
+    ExplorerNode* parent = entry.originalParent;
+
+    bool parentMissing = !isLive(parent);
+
+    if (parentMissing)
+        parent = root;
+
+    std::string name = entry.originalName;
+    std::string extension = getExtension(name);
+
+    std::string base = name.substr(
+        0, name.size() - extension.size()
+    );
+
+    std::string path = getAbsolutePath(parent);
+
+    if (path != "/")
+        path += "/";
+
+    bool renamed = false;
+
+    while (pathTable.contains(path + name)) {
+        base += "_restored";
+        name = base + extension;
+        renamed = true;
+    }
+
+    detachChild(binRoot, node);
+
+    node->name = name;
+    node->parent = parent;
+
+    if (!node->isFolder)
+        node->document->setName(name);
+
+    parent->children.push(node);
+
+    addPaths(node);
+    markBinned(node, false);
+
+    binEntries.removeAt(index);
+
+    std::cout << "restored " << getAbsolutePath(node);
+
+    if (parentMissing && renamed) {
+        std::cout << " (its folder is not available; "
+                  << entry.originalName << " was taken)";
+    }
+    else if (parentMissing) {
+        std::cout << " (its folder "
+                  << entry.originalParentPath
+                  << " is not available)";
+    }
+    else if (renamed) {
+        std::cout << " (" << entry.originalName
+                  << " was taken)";
+    }
+
+    std::cout << "\n";
+}
+
+void emptybin() {
+    int items = binEntries.getSize();
+    int documents = 0;
+
+    for (int i = 0; i < items; i++) {
+        ExplorerNode* node = binEntries.get(i).node;
+
+        documents += countDocuments(node);
+
+        deleteTree(node);
+    }
+
+    binRoot->children = DynArray<ExplorerNode*>();
+    binEntries = DynArray<BinEntry>();
+
+    documentCount -= documents;
+
+    std::cout << "emptied the bin: " << items;
+
+    if (items == 1)
+        std::cout << " item";
+    else
+        std::cout << " items";
+
+    std::cout << " deleted permanently, "
+              << documents << " documents freed\n";
 }
 };
