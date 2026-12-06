@@ -45,15 +45,15 @@
     <ClInclude Include="Integration.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="InvariantChecker.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Fuzzer.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="AllocTracker.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="main.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="DocumentTests.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

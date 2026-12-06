@@ -27,12 +27,12 @@
     <ClInclude Include="Document.h" />
     <ClInclude Include="DocumentMerge.h" />
     <ClInclude Include="Foundations.h" />
+    <ClInclude Include="Fuzzer.h" />
     <ClInclude Include="Integration.h" />
+    <ClInclude Include="InvariantChecker.h" />
     <ClInclude Include="Operation.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="AllocTracker.cpp" />
-    <ClCompile Include="DocumentTests.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
