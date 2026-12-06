@@ -199,13 +199,6 @@ private:
         return explorer.getAbsolutePath(file);
     }
 
-    void collectLiveFileLookup(HashMap<unsigned long long, ExplorerNode*>& liveFiles) const {
-        DynArray<ExplorerNode*> files;
-        explorer.getLiveFiles(files);
-        for (int i = 0; i < files.getSize(); i++)
-            liveFiles.insert(files.get(i)->fileId, files.get(i));
-    }
-
     bool matchingEdge(const DynArray<LinkEdge>& edges, unsigned long long id, int count) const {
         int index = findEdgeIndex(edges, id);
         return index != -1 && edges.get(index).count == count;
@@ -435,11 +428,9 @@ public:
         const LinkVertex* vertex = getVertex(doc.getFileId());
         if (vertex == nullptr || vertex->incoming.getSize() == 0) return;
 
-        HashMap<unsigned long long, ExplorerNode*> liveFiles(hashId);
-        collectLiveFileLookup(liveFiles);
         for (int i = 0; i < vertex->incoming.getSize(); i++) {
-            ExplorerNode* const* file = liveFiles.find(vertex->incoming.get(i).fileId);
-            if (file != nullptr) out << displayName(*file) << '\n';
+            ExplorerNode* file = explorer.findLiveFile(vertex->incoming.get(i).fileId);
+            if (file != nullptr) out << displayName(file) << '\n';
         }
     }
 
@@ -447,9 +438,6 @@ public:
         unsigned long long start = doc.getFileId();
         const LinkVertex* source = getVertex(start);
         if (h <= 0 || source == nullptr || source->outgoing.getSize() == 0) return;
-
-        HashMap<unsigned long long, ExplorerNode*> liveFiles(hashId);
-        collectLiveFileLookup(liveFiles);
 
         HashMap<unsigned long long, bool> visited(hashId);
         RingQueue<RelatedFile> queue;
@@ -462,12 +450,13 @@ public:
             if (vertex == nullptr) continue;
             for (int i = 0; i < vertex->outgoing.getSize(); i++) {
                 unsigned long long id = vertex->outgoing.get(i).fileId;
-                ExplorerNode* const* file = liveFiles.find(id);
-                if (file == nullptr || visited.contains(id)) continue;
+                if (visited.contains(id)) continue;
+                ExplorerNode* file = explorer.findLiveFile(id);
+                if (file == nullptr) continue;
                 int distance = current.distance + 1;
                 visited.insert(id, true);
                 queue.push(RelatedFile{id, distance});
-                out << distance << ' ' << displayName(*file) << '\n';
+                out << distance << ' ' << displayName(file) << '\n';
             }
         }
     }

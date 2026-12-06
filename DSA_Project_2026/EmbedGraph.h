@@ -24,7 +24,6 @@ struct EmbedVertex {
 class EmbedGraph : public GraphIntegration {
 private:
     typedef HashMap<unsigned long long, EmbedVertex> VertexMap;
-    typedef HashMap<unsigned long long, ExplorerNode*> FileMap;
 
     struct DfsFrame {
         unsigned long long fileId;
@@ -104,25 +103,18 @@ private:
         return file;
     }
 
-    void collectFiles(DynArray<ExplorerNode*>& ordered, FileMap& files) const {
-        explorer.getLiveFiles(ordered);
-        for (int i = 0; i < ordered.getSize(); i++)
-            files.insert(ordered.get(i)->fileId, ordered.get(i));
-    }
-
-    std::string displayName(unsigned long long id, const FileMap& files) const {
-        ExplorerNode* const* file = files.find(id);
+    std::string displayName(unsigned long long id) const {
+        ExplorerNode* file = explorer.findLiveFile(id);
         if (file == nullptr) return "F" + std::to_string(id);
         ExplorerNode* openFile = explorer.getCurrentFile();
         ExplorerNode* folder = explorer.getCurrentDir();
         if (openFile != nullptr) folder = openFile->parent;
-        if ((*file)->parent == folder) return (*file)->name;
-        return explorer.getAbsolutePath(*file);
+        if (file->parent == folder) return file->name;
+        return explorer.getAbsolutePath(file);
     }
 
     bool wouldCreateCycle(const VertexMap& graph, unsigned long long sourceId,
-                          unsigned long long targetId, const FileMap& files,
-                          std::string& cycle) const {
+                          unsigned long long targetId, std::string& cycle) const {
         cycle.clear();
         HashMap<unsigned long long, unsigned long long> predecessor(hashId);
         Stack<DfsFrame> pending;
@@ -138,9 +130,9 @@ private:
                     id = *predecessor.find(id);
                     path.push(id);
                 }
-                std::string targetName = displayName(path.pop(), files);
+                std::string targetName = displayName(path.pop());
                 cycle = targetName;
-                while (!path.empty()) cycle += " -> " + displayName(path.pop(), files);
+                while (!path.empty()) cycle += " -> " + displayName(path.pop());
                 cycle += " -> " + targetName;
                 return true;
             }
@@ -209,8 +201,7 @@ private:
     }
 
     bool applyOperations(VertexMap& graph, ExplorerNode* source,
-                         const RingQueue<Operation>& ops, const FileMap& files,
-                         std::string& cycle) const {
+                         const RingQueue<Operation>& ops, std::string& cycle) const {
         unsigned long long id = source->fileId;
         EmbedVertex* vertex = graph.find(id);
         if (vertex == nullptr) return false;
@@ -242,7 +233,7 @@ private:
                 int previous = index == -1 ? 0 : before.outgoing.get(index).count;
                 if (edge.count <= previous) continue;
                 if (findEdgeIndex(vertex->outgoing, edge.fileId) == -1 &&
-                    wouldCreateCycle(graph, id, edge.fileId, files, cycle)) return false;
+                    wouldCreateCycle(graph, id, edge.fileId, cycle)) return false;
                 changeEdge(graph, id, edge.fileId, edge.count - previous);
             }
             for (int j = 0; j < after.unresolved.getSize(); j++) {
@@ -252,7 +243,7 @@ private:
                 if (entry.count <= previous) continue;
                 ExplorerNode* target = resolveTarget(source, entry.target);
                 if (target != nullptr) {
-                    if (wouldCreateCycle(graph, id, target->fileId, files, cycle)) return false;
+                    if (wouldCreateCycle(graph, id, target->fileId, cycle)) return false;
                     if (findUnresolvedIndex(vertex->unresolved, entry.target) == -1) {
                         changeEdge(graph, id, target->fileId, entry.count - previous);
                         continue;
@@ -264,7 +255,7 @@ private:
         return true;
     }
 
-    void heal(const DynArray<ExplorerNode*>& ordered, const FileMap& files) {
+    void heal(const DynArray<ExplorerNode*>& ordered) {
         std::string cycle;
         for (int i = 0; i < ordered.getSize(); i++) {
             ExplorerNode* source = ordered.get(i);
@@ -277,7 +268,7 @@ private:
                 // Keep the original reference if healing would break the DAG.
                 if (target == nullptr ||
                     (findEdgeIndex(vertex->outgoing, target->fileId) == -1 &&
-                     wouldCreateCycle(vertices, source->fileId, target->fileId, files, cycle))) {
+                     wouldCreateCycle(vertices, source->fileId, target->fileId, cycle))) {
                     j++;
                     continue;
                 }
@@ -388,8 +379,7 @@ private:
 
     void registerLiveFiles() {
         DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
+        explorer.getLiveFiles(ordered);
         for (int i = 0; i < ordered.getSize(); i++) {
             ExplorerNode* file = ordered.get(i);
             if (vertices.contains(file->fileId)) continue;
@@ -400,7 +390,7 @@ private:
                 changeUnresolved(vertex.unresolved, targets.get(j), 1);
             vertices.insert(file->fileId, vertex);
         }
-        heal(ordered, files);
+        heal(ordered);
     }
 
     void refreshUnresolved(ExplorerNode* source, EmbedVertex& vertex) {
@@ -459,35 +449,26 @@ public:
 
     bool wouldCreateCycle(unsigned long long sourceId, unsigned long long targetId,
                           std::string& cycle) const {
-        DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
-        return wouldCreateCycle(vertices, sourceId, targetId, files, cycle);
+        return wouldCreateCycle(vertices, sourceId, targetId, cycle);
     }
 
     bool canEmbed(const Document& doc, const std::string& name, std::string& cycle) const override {
         cycle.clear();
         if (!validTarget(name) || doc.isBinned()) return false;
-        DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
-        ExplorerNode* const* source = files.find(doc.getFileId());
+        ExplorerNode* source = explorer.findLiveFile(doc.getFileId());
         if (source == nullptr) return false;
-        ExplorerNode* target = resolveTarget(*source, name);
+        ExplorerNode* target = resolveTarget(source, name);
         return target == nullptr ||
-            !wouldCreateCycle(vertices, doc.getFileId(), target->fileId, files, cycle);
+            !wouldCreateCycle(doc.getFileId(), target->fileId, cycle);
     }
 
     bool validateSave(const Document& doc, const DocText&, const RingQueue<Operation>& ops,
                       std::string& cycle) override {
         cycle.clear();
-        DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
-        ExplorerNode* const* source = files.find(doc.getFileId());
+        ExplorerNode* source = explorer.findLiveFile(doc.getFileId());
         if (source == nullptr) return false;
         VertexMap tentative(vertices);
-        return applyOperations(tentative, *source, ops, files, cycle);
+        return applyOperations(tentative, source, ops, cycle);
     }
 
     bool validateFork(const ProjectedDocument& file, std::string& cycle) override {
@@ -505,16 +486,15 @@ public:
             registerLiveFiles();
             return;
         }
-        DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
-        ExplorerNode* const* source = files.find(doc.getFileId());
+        ExplorerNode* source = explorer.findLiveFile(doc.getFileId());
         if (source == nullptr) return;
         std::string cycle;
         // Document and merge call this only after the same operations validate.
-        if (!applyOperations(vertices, *source, ops, files, cycle))
+        if (!applyOperations(vertices, source, ops, cycle))
             throw "embed-graph: saved operations were not validated";
-        heal(ordered, files);
+        DynArray<ExplorerNode*> ordered;
+        explorer.getLiveFiles(ordered);
+        heal(ordered);
     }
 
     void created(const Document& doc) override {
@@ -527,9 +507,6 @@ public:
         unsigned long long id = doc.getFileId();
         EmbedVertex* vertex = vertices.find(id);
         if (vertex == nullptr) return;
-        DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
         for (int i = 0; i < vertex->outgoing.getSize(); i++) {
             const EmbedEdge& edge = vertex->outgoing.get(i);
             EmbedVertex* target = vertices.find(edge.fileId);
@@ -540,11 +517,13 @@ public:
             EmbedVertex* source = vertices.find(edge.fileId);
             if (source == nullptr) continue;
             changeEdgeCount(source->outgoing, id, -edge.count);
-            ExplorerNode* const* file = files.find(edge.fileId);
-            if (file != nullptr) refreshUnresolved(*file, *source);
+            ExplorerNode* file = explorer.findLiveFile(edge.fileId);
+            if (file != nullptr) refreshUnresolved(file, *source);
         }
         vertices.remove(id);
-        heal(ordered, files);
+        DynArray<ExplorerNode*> ordered;
+        explorer.getLiveFiles(ordered);
+        heal(ordered);
     }
 
     int linksOut(const Document&) const override { return 0; }
@@ -578,14 +557,14 @@ public:
 
     void broken(std::ostream& out = std::cout) const {
         DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
+        explorer.getLiveFiles(ordered);
         for (int i = 0; i < ordered.getSize(); i++) {
             unsigned long long id = ordered.get(i)->fileId;
             const EmbedVertex* vertex = getVertex(id);
-            if (vertex == nullptr) continue;
+            if (vertex == nullptr || vertex->unresolved.getSize() == 0) continue;
+            std::string name = displayName(id);
             for (int j = 0; j < vertex->unresolved.getSize(); j++)
-                out << displayName(id, files) << " -> "
+                out << name << " -> "
                     << vertex->unresolved.get(j).target << " (embed)\n";
         }
     }
@@ -593,8 +572,7 @@ public:
     bool checkInvariants(std::string& problem) const override {
         problem.clear();
         DynArray<ExplorerNode*> ordered;
-        FileMap files(hashId);
-        collectFiles(ordered, files);
+        explorer.getLiveFiles(ordered);
         if (vertices.getSize() != ordered.getSize()) {
             problem = "embed-graph: vertex count differs from live document count";
             return false;
@@ -626,7 +604,7 @@ public:
                 ExplorerNode* target = resolveTarget(file, entry.target);
                 if (target != nullptr) {
                     std::string cycle;
-                    if (wouldCreateCycle(vertices, id, target->fileId, files, cycle))
+                    if (wouldCreateCycle(vertices, id, target->fileId, cycle))
                         problem = location + "saved embed blocked after a lifecycle change: " + cycle;
                     else
                         problem = location + "available embed remains unresolved: " + entry.target;
@@ -642,7 +620,8 @@ public:
                 const EmbedEdge& edge = vertex->outgoing.get(j);
                 const EmbedVertex* target = getVertex(edge.fileId);
                 if (edge.count <= 0 || findEdgeIndex(vertex->outgoing, edge.fileId) != j ||
-                    !files.contains(edge.fileId) || !matchingEdge(expected.outgoing, edge.fileId, edge.count) ||
+                    explorer.findLiveFile(edge.fileId) == nullptr ||
+                    !matchingEdge(expected.outgoing, edge.fileId, edge.count) ||
                     target == nullptr || !matchingEdge(target->incoming, id, edge.count)) {
                     problem = location + "invalid outgoing embed";
                     return false;
@@ -652,7 +631,7 @@ public:
                 const EmbedEdge& edge = vertex->incoming.get(j);
                 const EmbedVertex* source = getVertex(edge.fileId);
                 if (edge.count <= 0 || findEdgeIndex(vertex->incoming, edge.fileId) != j ||
-                    !files.contains(edge.fileId) || source == nullptr ||
+                    explorer.findLiveFile(edge.fileId) == nullptr || source == nullptr ||
                     !matchingEdge(source->outgoing, id, edge.count)) {
                     problem = location + "invalid incoming embed";
                     return false;

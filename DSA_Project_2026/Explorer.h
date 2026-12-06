@@ -45,6 +45,7 @@ private:
     int nextBinId;
 
     HashMap<std::string, ExplorerNode*> pathTable;
+    HashMap<unsigned long long, ExplorerNode*> fileTable;
 
     unsigned long long nextFileId;
     int documentCount;
@@ -63,6 +64,8 @@ private:
         deleteTree(node->children.get(i));
     }
 
+    if (!node->isFolder)
+        fileTable.remove(node->fileId);
     delete node->document;
     delete node;
 }
@@ -147,6 +150,8 @@ void detachChild(ExplorerNode* parent, ExplorerNode* child) {
 }
 void removePaths(ExplorerNode* node) {
     pathTable.remove(getAbsolutePath(node));
+    if (!node->isFolder)
+        fileTable.remove(node->fileId);
 
     for (int i = 0; i < node->children.getSize(); i++) {
         removePaths(node->children.get(i));
@@ -214,6 +219,8 @@ void notifyBinChange(ExplorerNode* node, bool status) {
 
 void addPaths(ExplorerNode* node) {
     pathTable.insert(getAbsolutePath(node), node);
+    if (!node->isFolder)
+        fileTable.insert(node->fileId, node);
 
     for (int i = 0; i < node->children.getSize(); i++) {
         addPaths(node->children.get(i));
@@ -311,6 +318,13 @@ bool checkSubtree(
 
         ids.insert(node->fileId, true);
 
+        ExplorerNode* const* file = fileTable.find(node->fileId);
+        if ((!binned && (file == nullptr || *file != node)) ||
+            (binned && file != nullptr)) {
+            problem = "explorer: incorrect FileID table entry";
+            return false;
+        }
+
         if (node->document->isBinned() != binned) {
             problem = "explorer: incorrect bin status";
             return false;
@@ -349,14 +363,11 @@ public:
     CommitStore& getCommitStore() { return commitStore; }
 
     ExplorerNode* findLiveFile(unsigned long long fileId) const {
-        DynArray<ExplorerNode*> files;
-        getLiveFiles(files);
-        for (int i = 0; i < files.getSize(); ++i)
-            if (files.get(i)->fileId == fileId) return files.get(i);
-        return nullptr;
+        ExplorerNode* const* file = fileTable.find(fileId);
+        return file == nullptr ? nullptr : *file;
     }
 
-    Explorer() : pathTable(hashString) {
+    Explorer() : pathTable(hashString), fileTable(hashId) {
         root = new ExplorerNode("/", true);
         currentDir = root;
         currentFile = nullptr;
@@ -618,6 +629,7 @@ void newDocument(const std::string& name, int tick) {
 
     currentDir->children.push(file);
     pathTable.insert(path, file);
+    fileTable.insert(file->fileId, file);
 
     nextFileId++;
     documentCount++;
@@ -678,26 +690,7 @@ void unstar(const std::string& name) {
 // code needeed by usama 
 void getLiveFiles(DynArray<ExplorerNode*>& out) const {
     out = DynArray<ExplorerNode*>();
-
-    if (root == nullptr)
-        return;
-
-    Stack<ExplorerNode*> pending;
-    pending.push(root);
-
-    while (!pending.empty()) {
-        ExplorerNode* node = pending.pop();
-
-        if (node->isFolder) {
-            for (int i = 0; i < node->children.getSize(); i++) {
-                pending.push(node->children.get(i));
-            }
-        }
-        else if (node->document != nullptr) {
-            out.push(node);
-        }
-    }
-
+    fileTable.collectValues(out);
     stableSort(out, byFileId);
 }
 
@@ -1090,6 +1083,7 @@ Document* fork(const std::string& sourceName,
 
     parent->children.push(file);
     pathTable.insert(path, file);
+    fileTable.insert(file->fileId, file);
 
     nextFileId++;
     documentCount++;
@@ -1123,6 +1117,12 @@ bool checkInvariants(std::string& problem) const {
 
     if (visited.getSize() != pathTable.getSize()) {
         problem = "explorer: path table size mismatch";
+        return false;
+    }
+
+    // The live tree walk checks every expected entry without dereferencing table pointers.
+    if (ids.getSize() != fileTable.getSize()) {
+        problem = "explorer: FileID table size mismatch";
         return false;
     }
 
