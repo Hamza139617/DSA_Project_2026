@@ -1,7 +1,6 @@
 #include <iostream>
 #include <string>
 #include <sstream>
-#include <iomanip>
 #include <fstream>
 #include <limits>
 #include "AllocTracker.h"
@@ -20,8 +19,17 @@ static bool endOfCommand(std::istringstream& in) {
 
 static bool readText(std::istringstream& in, std::string& text) {
     in >> std::ws;
-    if (in.peek() != '"') return false;
-    return static_cast<bool>(in >> std::quoted(text));
+    if (in.get() != '"') return false;
+    text.clear();
+
+    char character;
+    while (in.get(character)) {
+        if (character == '"') return true;
+        if (character == '\\' && in.peek() == '"')
+            in.get(character);
+        text += character;
+    }
+    return false;
 }
 
 static bool readScriptName(std::istringstream& in, std::string& filename) {
@@ -344,10 +352,10 @@ public:
             return CommandResult::InputFailure;
         }
         advanceCommandTick();
-        if (command == "fuzz") return fuzzCommand(in);
-
         CommandResult result = CommandResult::Continue;
-        if (command == "check") {
+        if (command == "fuzz") {
+            result = fuzzCommand(in);
+        } else if (command == "check") {
             std::string mode;
             if (in >> mode && endOfCommand(in)) {
                 if (mode == "on") {
@@ -362,8 +370,8 @@ public:
             usage("check on|off");
         } else {
             result = dispatch(command, in, answers, echoAnswers);
-            if (result == CommandResult::InvariantFailure) return result;
         }
+        if (result == CommandResult::InvariantFailure) return result;
         if (!fuzzing && !checker.afterCommand(CheckState{*this}))
             return CommandResult::InvariantFailure;
         return result;
