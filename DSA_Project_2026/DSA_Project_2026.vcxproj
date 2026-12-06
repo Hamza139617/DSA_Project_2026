@@ -27,6 +27,7 @@
     <ClInclude Include="Document.h" />
     <ClInclude Include="DocumentMerge.h" />
     <ClInclude Include="Foundations.h" />
+    <ClInclude Include="Integration.h" />
     <ClInclude Include="Operation.h" />
   </ItemGroup>
   <ItemGroup>
