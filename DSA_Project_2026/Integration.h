@@ -3,9 +3,17 @@
 #include "Blocklist.h"
 #include "SearchIndex.h"
 
+// the main pur psoe of this file is to integrate the coding of the team members 
+// it also helps in saving time and avoiding conflicts
+
 class GraphIntegration {
 public:
     virtual ~GraphIntegration() {}
+    virtual bool canEmbed(const Document&, const std::string&,
+        std::string& cycle) const {
+        cycle.clear();
+        return false;
+    }
     virtual bool validateSave(const Document&, const DocText&,
         const RingQueue<Operation>&, std::string&) = 0;
     virtual void saved(const Document&, const RingQueue<Operation>&) = 0;
@@ -37,7 +45,14 @@ public:
 
     Integration(Blocklist& list, SearchIndex* index,
         GraphIntegration* graphLayer = nullptr)
-        : Integration(list, requireIndex(index), graphLayer) {}
+        : Integration(list, requireIndex(index), graphLayer) {
+    }
+
+    bool canEmbed(const Document& doc, const std::string& target,
+        std::string& cycle) const override {
+        cycle.clear();
+        return graphs != nullptr && graphs->canEmbed(doc, target, cycle);
+    }
 
     void warnLine(const Document&, int number,
         const std::string& text, std::ostream& out) override {
@@ -65,16 +80,23 @@ public:
         if (graphs) graphs->printLines(doc, text, out);
         else out << text.linesText();
     }
-    void indexFork(const Document& doc) {
-        DocText savedText;
-        doc.savedText(savedText);
-        searchIndex.addSavedDocument(doc.getFileId(), savedText);
+    void indexFork(const Document& doc) override {
+        // A newly accepted fork is clean, so working text equals saved text.
+        searchIndex.addSavedDocument(doc.getFileId(), doc.getText());
         if (graphs) graphs->forked(doc);
     }
-    void documentCreated(const Document& doc) { if (graphs) graphs->created(doc); }
-    void documentBinned(const Document& doc) { if (graphs) graphs->binned(doc); }
-    void documentRestored(const Document& doc) { if (graphs) graphs->restored(doc); }
-    void purgeFile(unsigned long long fileId) { searchIndex.purgeFile(fileId); }
+    void documentCreated(const Document& doc) override {
+        if (graphs) graphs->created(doc);
+    }
+    void documentBinned(const Document& doc) override {
+        if (graphs) graphs->binned(doc);
+    }
+    void documentRestored(const Document& doc) override {
+        if (graphs) graphs->restored(doc);
+    }
+    void purgeFile(unsigned long long fileId) override {
+        searchIndex.purgeFile(fileId);
+    }
     bool checkGraphs(std::string& problem) const {
         if (!graphs) { problem = "graph-integration: not connected"; return false; }
         return graphs->checkInvariants(problem);

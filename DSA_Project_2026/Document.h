@@ -15,6 +15,18 @@ public:
         return true;
     }
 
+    virtual void documentCreated(const Document&) {}
+    virtual void indexFork(const Document&) {}
+    virtual void documentBinned(const Document&) {}
+    virtual void documentRestored(const Document&) {}
+    virtual void purgeFile(unsigned long long) {}
+
+    virtual bool canEmbed(const Document&, const std::string&,
+        std::string& cycle) const {
+        cycle.clear();
+        return false;
+    }
+
     virtual void saved(const Document&, const RingQueue<Operation>&) {}
     virtual void warnLine(const Document&, int, const std::string&, std::ostream&) {}
     virtual int linksOut(const Document&) const { return 0; }
@@ -48,8 +60,6 @@ private:
         store.retain(head);
     }
 
-
-
     static unsigned long long idOf(const AVLNode* line) { // for identifying the id
         return line == nullptr ? 0 : line->lineId;
     }
@@ -61,6 +71,30 @@ private:
     static bool fail(std::ostream& out, const std::string& reason) { // also help in debugging
         out << "error: " << reason << '\n';
         return false;
+    }
+
+    static bool validEmbedTarget(const std::string& target) {
+        if (target.empty()) return false;
+        bool absolute = target[0] == '/';
+        std::string part;
+        for (std::size_t i = absolute ? 1 : 0; i <= target.size(); ++i) {
+            if (i == target.size() || target[i] == '/') {
+                if (!absolute && i != target.size()) return false;
+                if (part.empty() || part.size() > 32 || part == "..")
+                    return false;
+                part.clear();
+            }
+            else {
+                char c = target[i];
+                bool letter = (c >= 'A' && c <= 'Z') ||
+                    (c >= 'a' && c <= 'z');
+                bool digit = c >= '0' && c <= '9';
+                if (!letter && !digit && c != '.' && c != '_' && c != '-')
+                    return false;
+                part += c;
+            }
+        }
+        return true;
     }
 
     bool validateAuthor(const std::string& author, std::ostream& out) const { // validationg the authro
@@ -79,7 +113,7 @@ private:
             std::to_string(getLineCount()) + " lines)");
     }
 
-    bool stage(const Operation& op, int number, std::ostream& out) { // like the github stage 
+    bool stage(const Operation& op, int number, std::ostream& out) { // like the github stage
         if (!text->applyOp(op)) return fail(out, "operation could not be applied");
         stagingQueue.push(op);
         out << "staged " << describeOp(op) << '\n';
@@ -133,7 +167,8 @@ public:
 
     Document(const std::string& n, unsigned long long id,
         CommitStore& history, DocumentHooks* integration = nullptr)
-        : Document(n, id, history, now(), integration) {}
+        : Document(n, id, history, now(), integration) {
+    }
 
     ~Document() {
         store.release(head);
@@ -158,6 +193,32 @@ public:
 
     bool add(const std::string& author, const std::string& value, std::ostream& out = std::cout) {
         return insert(author, getLineCount() + 1, value, out);
+    }
+
+    bool embed(const std::string& author, const std::string& target,
+        std::ostream& out = std::cout) {
+        if (!validateAuthor(author, out)) return false;
+        if (binned) return fail(out, name + " is in the recycle bin");
+        if (!validEmbedTarget(target))
+            return fail(out, "invalid name \"" + target + "\"");
+
+        std::string value = "{{embed:" + target + "}}";
+        if (!validateText(value, out)) return false;
+        if (getLineCount() >= MAX_LINES)
+            return fail(out, "limit of 5000 lines per document reached");
+
+        std::string cycle;
+        if (target == name) {
+            cycle = name + " -> " + name;
+        }
+        else if (hooks != nullptr && hooks->canEmbed(*this, target, cycle)) {
+            return add(author, value, out);
+        }
+
+        if (cycle.empty()) return fail(out, "embed validation is not connected");
+        out << "error: embed rejected, it would create a cycle\n";
+        out << "  " << cycle << '\n';
+        return false;
     }
 
     bool insert(const std::string& author, int n, const std::string& value,
@@ -226,7 +287,7 @@ public:
     }
 
     void authors(std::ostream& out = std::cout) const { out << text->authorsText(); } // for getting the author
-    void log(std::ostream& out = std::cout) const { out << commitLogText(head); } 
+    void log(std::ostream& out = std::cout) const { out << commitLogText(head); }
 
     void tac(std::ostream& out = std::cout) const {
         int i = getLineCount();
@@ -235,7 +296,7 @@ public:
         }
     }
 
-    bool view(unsigned long long commitId, std::ostream& out = std::cout) const { // for 
+    bool view(unsigned long long commitId, std::ostream& out = std::cout) const { // for
         Commit* target = store.find(commitId);
         if (target == nullptr || !isOnFirstParentChain(head, target))
             return fail(out, "c" + std::to_string(commitId) + " is not in the first-parent history of " + name);
@@ -252,7 +313,7 @@ public:
         return true;
     }
 
-    Document* fork(const std::string& newName, unsigned long long newFileId, 
+    Document* fork(const std::string& newName, unsigned long long newFileId,
         std::ostream& out = std::cout) const {
         if (!canFork(out)) return nullptr;
         return new Document(newName, newFileId, *this);
