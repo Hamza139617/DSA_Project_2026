@@ -16,6 +16,14 @@ public:
     }
     virtual bool validateSave(const Document&, const DocText&,
         const RingQueue<Operation>&, std::string&) = 0;
+    virtual bool validateFork(const ProjectedDocument&, std::string& cycle) {
+        cycle.clear();
+        return true;
+    }
+    virtual bool validateRestore(const DynArray<ProjectedDocument>&, std::string& cycle) {
+        cycle.clear();
+        return true;
+    }
     virtual void saved(const Document&, const RingQueue<Operation>&) = 0;
     virtual int linksOut(const Document&) const = 0;
     virtual int backlinks(const Document&) const = 0;
@@ -64,6 +72,14 @@ public:
     bool validateSave(const Document& doc, const DocText& candidate,
         const RingQueue<Operation>& ops, std::string& cycle) override {
         return !graphs || graphs->validateSave(doc, candidate, ops, cycle);
+    }
+    bool validateFork(const ProjectedDocument& file, std::string& cycle) override {
+        cycle.clear();
+        return !graphs || graphs->validateFork(file, cycle);
+    }
+    bool validateRestore(const DynArray<ProjectedDocument>& files, std::string& cycle) override {
+        cycle.clear();
+        return !graphs || graphs->validateRestore(files, cycle);
     }
     void saved(const Document& doc, const RingQueue<Operation>& ops) override {
         for (int i = 0; i < ops.getSize(); ++i)

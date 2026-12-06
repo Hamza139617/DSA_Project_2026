@@ -220,6 +220,18 @@ void addPaths(ExplorerNode* node) {
     }
 }
 
+void collectRestorePaths(const ExplorerNode* node, const std::string& path,
+                         DynArray<ProjectedDocument>& files) const {
+    if (!node->isFolder) {
+        files.push(ProjectedDocument{node->fileId, path, node->document});
+        return;
+    }
+    for (int i = 0; i < node->children.getSize(); i++) {
+        const ExplorerNode* child = node->children.get(i);
+        collectRestorePaths(child, path + "/" + child->name, files);
+    }
+}
+
 bool isLive(ExplorerNode* node) const {
     while (node != nullptr) {
         if (node == root)
@@ -930,6 +942,17 @@ void restore(int binId) {
         renamed = true;
     }
 
+    if (documentHooks != nullptr) {
+        DynArray<ProjectedDocument> projected;
+        collectRestorePaths(node, path + name, projected);
+        std::string cycle;
+        if (!documentHooks->validateRestore(projected, cycle)) {
+            std::cout << "error: restore rejected, it would create an embed cycle\n"
+                      << "  " << cycle << '\n';
+            return;
+        }
+    }
+
     detachChild(binRoot, node);
 
     node->name = name;
@@ -1038,6 +1061,17 @@ Document* fork(const std::string& sourceName,
     if (documentCount >= 50) {
         std::cout << "error: limit of 50 documents reached\n";
         return nullptr;
+    }
+
+    if (documentHooks != nullptr) {
+        if (!source->document->canFork()) return nullptr;
+        ProjectedDocument projected{nextFileId, path, source->document};
+        std::string cycle;
+        if (!documentHooks->validateFork(projected, cycle)) {
+            std::cout << "error: fork rejected, it would create an embed cycle\n"
+                      << "  " << cycle << '\n';
+            return nullptr;
+        }
     }
 
     Document* copied = source->document->fork(

@@ -6,12 +6,28 @@
 
 class Document; // basic structure of the document
 
+struct ProjectedDocument {
+    unsigned long long fileId;
+    std::string finalPath;
+    const Document* savedTextSource;
+};
+
 class DocumentHooks { // a kind of version of the document
 public:
     virtual ~DocumentHooks() {}
 
     virtual bool validateSave(const Document&, const DocText&,
         const RingQueue<Operation>&, std::string&) {
+        return true;
+    }
+
+    virtual bool validateFork(const ProjectedDocument&, std::string& cycle) {
+        cycle.clear();
+        return true;
+    }
+
+    virtual bool validateRestore(const DynArray<ProjectedDocument>&, std::string& cycle) {
+        cycle.clear();
         return true;
     }
 
