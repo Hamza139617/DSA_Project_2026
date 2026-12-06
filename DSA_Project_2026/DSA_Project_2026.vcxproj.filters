@@ -36,6 +36,12 @@
     <ClInclude Include="Commit.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="DocumentMerge.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Clock.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="AllocTracker.cpp">

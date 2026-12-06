@@ -1,77 +1,303 @@
 #pragma once
 #include <iostream>
-#include "AllocTracker.h"
-#include "AVLTree.h"
-#include "Foundations.h"
 #include <string>
+#include "Commit.h"
+#include "Clock.h"
 
+class Document;
 
+class DocumentHooks {
+public:
+    virtual ~DocumentHooks() {}
 
-// this is the basic operation structure
-struct Operation {
-	int Type; // 1 for insert, 2 for delete , 3 for edit
-	int lineId;
-	AVLNode* anchor;
-	std::string oldText;
-	std::string newText;
-	std::string oldAuthor;
-	std::string newAuthor;
+    virtual bool validateSave(const Document&, const DocText&,
+        const RingQueue<Operation>&, std::string&) {
+        return true;
+    }
+
+    virtual void saved(const Document&, const RingQueue<Operation>&) {}
+    virtual void warnLine(const Document&, int, const std::string&, std::ostream&) {}
+    virtual int linksOut(const Document&) const { return 0; }
+    virtual int backlinks(const Document&) const { return 0; }
+    virtual int blockedLines(const Document&) const { return 0; }
+
+    virtual void printLines(const Document&, const DocText& text, std::ostream& out) const {
+        out << text.linesText();
+    }
 };
-
-
-Operation* makeInsertOp(int id, AVLNode* a, std::string text, std::string author) {
-	Operation* op = new Operation();
-	op->Type = 1;
-	op->lineId = id;
-	op->anchor = a;
-	op->newText = text;
-	op->newAuthor = author;
-
-	return op;
-}
-
-
-Operation* makeDeleteOp(int id, AVLNode* a, std::string text, std::string author) {
-	Operation* op = new Operation();
-	op->Type = 2;
-	op->lineId = id;
-	op->anchor = a;
-	op->oldText = text;
-	op->oldAuthor = author;
-
-	return op;
-}
-
-
-Operation* makeEditOp(int id, AVLNode* a, std::string oldT, std::string newT
-, std::string oldA, std::string newA) {
-
-	Operation* op = new Operation();
-	op->Type = 3;
-	op->lineId = id;
-	op->anchor = a;
-	op->oldText = oldT;
-	op->oldAuthor = oldA;
-	op->newText = newT;
-	op->newAuthor = newA;
-
-	return op;
-
-
-}
-
-
 
 class Document {
 private:
-	std::string name;
-	int fileId;
-	int headCommit;
-	AVLTree* root;
-	HashMap<int, AVLNode>* linedIdMap;
-	RingQueue<Operation>* stagingQueue;
+    std::string name;
+    unsigned long long fileId;
+    CommitStore& store;
+    Commit* head;
+    DocText* text;
+    RingQueue<Operation> stagingQueue;
+    int lastModified;
+    bool binned;
+    DocumentHooks* hooks;
+
+    Document(const Document&) = delete;
+    Document& operator=(const Document&) = delete;
+
+    Document(const std::string& n, unsigned long long id, const Document& source)
+        : name(n), fileId(id), store(source.store), head(source.head),
+        text(new DocText(*source.text)), lastModified(now()), binned(false),
+        hooks(source.hooks) {
+        store.retain(head);
+    }
+
+    static unsigned long long idOf(const AVLNode* line) {
+        return line == nullptr ? 0 : line->lineId;
+    }
+
+    static unsigned long long previousId(const DocText& doc, const AVLNode* line) {
+        return idOf(doc.select(doc.getTree().rank(line) - 1));
+    }
+
+    static bool fail(std::ostream& out, const std::string& reason) {
+        out << "error: " << reason << '\n';
+        return false;
+    }
+
+    bool validateAuthor(const std::string& author, std::ostream& out) const {
+        if (!isValidAuthor(author)) return fail(out, "invalid author \"" + author + "\"");
+        return true;
+    }
+
+    bool validateText(const std::string& value, std::ostream& out) const {
+        if (value.size() > MAX_TEXT_LENGTH) return fail(out, "line text is longer than 200 characters");
+        return true;
+    }
+
+    bool checkLineNumber(int n, std::ostream& out) const {
+        if (n >= 1 && n <= getLineCount()) return true;
+        return fail(out, "line " + std::to_string(n) + " does not exist (the document has " +
+            std::to_string(getLineCount()) + " lines)");
+    }
+
+    bool stage(const Operation& op, int number, std::ostream& out) {
+        if (!text->applyOp(op)) return fail(out, "operation could not be applied");
+        stagingQueue.push(op);
+        out << "staged " << describeOp(op) << '\n';
+        if (hooks != nullptr && op.type != OP_DELETE)
+            hooks->warnLine(*this, number, op.newText, out);
+        return true;
+    }
+
+    bool validateSavedChange(const DocText& candidate, const RingQueue<Operation>& ops,
+        const std::string& action, std::ostream& out) const {
+        if (hooks == nullptr) return true;
+        std::string cycle;
+        if (hooks->validateSave(*this, candidate, ops, cycle)) return true;
+        out << "error: " << action << " rejected, it would create an embed cycle\n";
+        out << "  " << cycle << '\n';
+        return false;
+    }
+
+    void advanceHead(Commit* fresh) {
+        store.retain(fresh);
+        store.release(head);
+        head = fresh;
+        lastModified = now();
+    }
+
+    static void printAhead(const std::string& n, DynArray<Commit*>& commits, std::ostream& out) {
+        stableSort(commits, newestFirst);
+        int count = commits.getSize();
+        out << n << " is " << count << (count == 1 ? " commit ahead" : " commits ahead");
+        if (count > 0) {
+            out << " (";
+            for (int i = 0; i < count; i++) {
+                if (i > 0) out << ", ";
+                out << 'c' << commits.get(i)->id;
+            }
+            out << ')';
+        }
+        out << '\n';
+    }
 
 public:
+    Document(const std::string& n, unsigned long long id, CommitStore& history,
+        DocumentHooks* integration = nullptr)
+        : name(n), fileId(id), store(history), head(nullptr), text(new DocText()),
+        lastModified(now()), binned(false), hooks(integration) {
+        head = store.createRoot(now());
+        store.retain(head);
+    }
 
+    ~Document() {
+        store.release(head);
+        delete text;
+    }
 
+    const std::string& getName() const { return name; }
+    unsigned long long getFileId() const { return fileId; }
+    Commit* getHead() const { return head; }
+    int getLastModified() const { return lastModified; }
+    int getLineCount() const { return text->getLineCount(); }
+    int sizeInBytes() const { return text->sizeInBytes(); }
+    int stagedCount() const { return stagingQueue.getSize(); }
+    bool hasStagedChanges() const { return !stagingQueue.empty(); }
+    bool isBinned() const { return binned; }
+    const DocText& getText() const { return *text; }
+    const RingQueue<Operation>& getStaging() const { return stagingQueue; }
+
+    void setName(const std::string& n) { name = n; }
+    void setBinned(bool value) { binned = value; }
+    void setHooks(DocumentHooks* integration) { hooks = integration; }
+
+    bool add(const std::string& author, const std::string& value, std::ostream& out = std::cout) {
+        return insert(author, getLineCount() + 1, value, out);
+    }
+
+    bool insert(const std::string& author, int n, const std::string& value,
+        std::ostream& out = std::cout) {
+        if (!validateAuthor(author, out) || !validateText(value, out)) return false;
+        int count = getLineCount();
+        if (n < 1 || n > count + 1)
+            return fail(out, "cannot insert at line " + std::to_string(n) + " (the document has " +
+                std::to_string(count) + " lines; use 1 to " + std::to_string(count + 1) + ")");
+        if (count >= MAX_LINES) return fail(out, "limit of 5000 lines per document reached");
+        unsigned long long anchor = idOf(text->select(n - 1));
+        return stage(makeInsertOp(makeLineId(), anchor, value, author), n, out);
+    }
+
+    bool edit(const std::string& author, int n, const std::string& value,
+        std::ostream& out = std::cout) {
+        if (!validateAuthor(author, out) || !validateText(value, out) || !checkLineNumber(n, out)) return false;
+        AVLNode* line = text->select(n);
+        return stage(makeEditOp(line->lineId, line->text, value, line->author, author), n, out);
+    }
+
+    bool deleteLine(const std::string& author, int n, std::ostream& out = std::cout) {
+        if (!validateAuthor(author, out) || !checkLineNumber(n, out)) return false;
+        AVLNode* line = text->select(n);
+        return stage(makeDeleteOp(line->lineId, idOf(text->select(n - 1)), line->text, line->author), n, out);
+    }
+
+    bool save(std::ostream& out = std::cout) {
+        int count = stagedCount();
+        if (count == 0) {
+            out << "nothing to save\n";
+            return true;
+        }
+        if (!validateSavedChange(*text, stagingQueue, "save", out)) return false;
+        Commit* fresh = store.createCommit(head, nullptr, now(), stagingQueue);
+        advanceHead(fresh);
+        stagingQueue = RingQueue<Operation>();
+        if (hooks != nullptr) hooks->saved(*this, fresh->ops);
+        out << "saved c" << head->id << " (" << count << (count == 1 ? " op)\n" : " ops)\n");
+        return true;
+    }
+
+    bool discard(std::ostream& out = std::cout) {
+        int count = stagedCount();
+        if (count == 0) {
+            out << "nothing to discard\n";
+            return true;
+        }
+        for (int i = count - 1; i >= 0; i--) {
+            if (!text->applyOp(inverseOf(stagingQueue.get(i))))
+                return fail(out, "staging history is inconsistent");
+        }
+        stagingQueue = RingQueue<Operation>();
+        out << "discarded " << count << (count == 1 ? " staged op\n" : " staged ops\n");
+        return true;
+    }
+
+    void show(std::ostream& out = std::cout) const {
+        if (hooks != nullptr) hooks->printLines(*this, *text, out);
+        else out << text->linesText();
+        out << name << " | head c" << head->id << " | " << getLineCount()
+            << " lines | staged " << stagedCount() << " | links out "
+            << (hooks == nullptr ? 0 : hooks->linksOut(*this)) << " | backlinks "
+            << (hooks == nullptr ? 0 : hooks->backlinks(*this)) << " | blocked "
+            << (hooks == nullptr ? 0 : hooks->blockedLines(*this)) << '\n';
+    }
+
+    void authors(std::ostream& out = std::cout) const { out << text->authorsText(); }
+    void log(std::ostream& out = std::cout) const { out << commitLogText(head); }
+
+    void tac(std::ostream& out = std::cout) const {
+        int i = getLineCount();
+        for (AVLNode* line = text->lastLine(); line != nullptr; line = AVLTree::previous(line), i--) {
+            out << i << " [" << line->author << "] " << line->text << '\n';
+        }
+    }
+
+    bool view(unsigned long long commitId, std::ostream& out = std::cout) const {
+        Commit* target = store.find(commitId);
+        if (target == nullptr || !isOnFirstParentChain(head, target))
+            return fail(out, "c" + std::to_string(commitId) + " is not in the first-parent history of " + name);
+        DocText past;
+        replayChain(target, past);
+        out << "view c" << commitId << " (read-only, " << past.getLineCount() << " lines)\n";
+        out << past.linesText();
+        return true;
+    }
+
+    bool canFork(std::ostream& out = std::cout) const {
+        if (binned) return fail(out, name + " is in the recycle bin");
+        if (hasStagedChanges()) return fail(out, name + " has staged changes; save or discard first");
+        return true;
+    }
+
+    Document* fork(const std::string& newName, unsigned long long newFileId,
+        std::ostream& out = std::cout) const {
+        if (!canFork(out)) return nullptr;
+        return new Document(newName, newFileId, *this);
+    }
+
+    bool common(const Document& other, std::ostream& out = std::cout) const {
+        DynArray<Commit*> aheadHere, aheadThere;
+        Commit* lca = &store == &other.store
+            ? store.findCommon(head, other.head, aheadHere, aheadThere) : nullptr;
+        if (lca == nullptr) return fail(out, name + " and " + other.name + " share no common ancestor");
+        out << "common ancestor: c" << lca->id << " (depth " << lca->depth << ")\n";
+        printAhead(name, aheadHere, out);
+        printAhead(other.name, aheadThere, out);
+        return true;
+    }
+
+    void savedText(DocText& result) const {
+        result = DocText();
+        replayChain(head, result);
+    }
+
+    bool checkInvariants(std::string& problem) const {
+        if (!text->checkInvariants(name, problem)) return false;
+        if (getLineCount() > MAX_LINES) {
+            problem = "line-limit: " + name;
+            return false;
+        }
+        DocText saved;
+        savedText(saved);
+        for (AVLNode* line = saved.getTree().first(); line != nullptr; line = AVLTree::next(line)) {
+            DynArray<std::string> tokens = tokenize(line->text);
+            for (int i = 0; i < tokens.getSize(); i++) {
+                if (!head->bloom.mightContain(tokens.get(i))) {
+                    problem = "commit-bloom: " + name + ", missing token " + tokens.get(i);
+                    return false;
+                }
+            }
+        }
+        for (int i = 0; i < stagedCount(); i++) {
+            if (!saved.applyOp(stagingQueue.get(i))) {
+                problem = "staging-replay: " + name;
+                return false;
+            }
+        }
+        if (!saved.sameAs(*text)) {
+            problem = "staging-text: " + name + ", replay differs from working text";
+            return false;
+        }
+        return true;
+    }
+
+    bool merge(const Document& incoming, std::istream& in = std::cin,
+        std::ostream& out = std::cout, bool echoAnswers = false);
 };
+
+#include "DocumentMerge.h"
