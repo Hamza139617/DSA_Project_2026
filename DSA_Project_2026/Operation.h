@@ -5,6 +5,8 @@ const int MAX_LINES = 5000;
 const int MAX_TEXT_LENGTH = 200;
 const int MAX_AUTHOR_LENGTH = 16;
 
+//this whole file represents the whole structure of a n operation and it also consists of functioins related to operation maanagement
+
 inline unsigned long long& lineIdCounter() {
     static unsigned long long nextLineId = 1;
     return nextLineId;
@@ -66,6 +68,9 @@ inline Operation inverseOf(const Operation& op) {
     if (op.type == OP_DELETE) return makeInsertOp(op.lineId, op.anchorId, op.oldText, op.oldAuthor);
     return makeEditOp(op.lineId, op.newText, op.oldText, op.newAuthor, op.oldAuthor);
 }
+
+
+// the above functions is for creating of different opeations
 
 inline std::string describeOp(const Operation& op) {
     std::string kind = "EditLine";

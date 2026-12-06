@@ -6,7 +6,7 @@
 #include "BloomFilter.h"
 #include "Tokenizer.h"
 
-struct Commit {
+struct Commit { // basically represents the basic structure of a commit
     unsigned long long id;
     Commit* parent1;
     Commit* parent2;
@@ -21,13 +21,13 @@ struct Commit {
     }
 };
 
-inline bool newestFirst(Commit* const& a, Commit* const& b) {
+inline bool newestFirst(Commit* const& a, Commit* const& b) {// refers to the first commit
     if (a->depth != b->depth) return a->depth > b->depth;
     return a->id < b->id;
 }
 
 inline std::string authorsOfCommit(const Commit* commit) {
-    HashMap<std::string, bool> seen(hashString);
+    HashMap<std::string, bool> seen(hashString);// for getig the author of a specific commit
     std::string out;
     for (int i = 0; i < commit->ops.getSize(); i++) {
         const Operation& op = commit->ops.get(i);
@@ -39,7 +39,7 @@ inline std::string authorsOfCommit(const Commit* commit) {
     return out;
 }
 
-inline std::string commitLine(const Commit* commit) {
+inline std::string commitLine(const Commit* commit) { // shares data of a specific commit
     std::string line = "c" + std::to_string(commit->id) + " t=" + std::to_string(commit->tick) + " depth " + std::to_string(commit->depth);
     if (commit->parent1 == nullptr) return line + " root";
     line += " ops " + std::to_string(commit->ops.getSize());
@@ -49,13 +49,13 @@ inline std::string commitLine(const Commit* commit) {
     return line;
 }
 
-inline std::string commitLogText(const Commit* head) {
+inline std::string commitLogText(const Commit* head) { // presents the commit log text
     std::string out;
     for (const Commit* cur = head; cur != nullptr; cur = cur->parent1) out += commitLine(cur) + "\n";
     return out;
 }
 
-inline bool isOnFirstParentChain(const Commit* head, const Commit* target) {
+inline bool isOnFirstParentChain(const Commit* head, const Commit* target) { // checks if a specific commit is on the parent chain or on another chain
     for (const Commit* cur = head; cur != nullptr; cur = cur->parent1)
         if (cur == target) return true;
     return false;
@@ -71,18 +71,18 @@ inline void replayChain(const Commit* target, DocText& result) {
     }
 }
 
-class CommitStore {
+class CommitStore { // represents a hashmaps of commits
 private:
     HashMap<unsigned long long, Commit*> commits;
     unsigned long long nextId, stampCounter;
     CommitStore(const CommitStore&) = delete;
     CommitStore& operator=(const CommitStore&) = delete;
 
-    static unsigned long long& stampField(Commit* commit, bool first) {
+    static unsigned long long& stampField(Commit* commit, bool first) {  
         return first ? commit->stampOne : commit->stampTwo;
     }
     void collectAncestors(Commit* start, unsigned long long stamp, bool first, DynArray<Commit*>& visited) {
-        if (start == nullptr) return;
+        if (start == nullptr) return; // for collecting the ancestor
         Stack<Commit*> pending;
         stampField(start, first) = stamp;
         visited.push(start);
@@ -102,7 +102,7 @@ private:
     }
 public:
     CommitStore() : commits(hashId), nextId(1), stampCounter(0) {}
-    ~CommitStore() {
+    ~CommitStore() { // for initialziing the commit
         DynArray<Commit*> left;
         commits.collectValues(left);
         for (int i = 0; i < left.getSize(); i++) delete left.get(i);
@@ -114,7 +114,7 @@ public:
         commits.insert(commit->id, commit);
         return commit;
     }
-    Commit* createCommit(Commit* parent1, Commit* parent2, int tick, const RingQueue<Operation>& ops) {
+    Commit* createCommit(Commit* parent1, Commit* parent2, int tick, const RingQueue<Operation>& ops) { // for creating the commit
         Commit* commit = new Commit();
         commit->parent1 = parent1;
         commit->parent2 = parent2;
@@ -140,7 +140,7 @@ public:
         return commit;
     }
     void retain(Commit* commit) { if (commit != nullptr) commit->refCount++; }
-    void release(Commit* commit) {
+    void release(Commit* commit) { // for releasing a commit
         if (commit == nullptr) return;
         Stack<Commit*> pending;
         pending.push(commit);
@@ -165,7 +165,7 @@ public:
         collectAncestors(descendant, stamp, true, visited);
         return ancestor->stampOne == stamp;
     }
-    Commit* findCommon(Commit* a, Commit* b, DynArray<Commit*>& aheadOfA, DynArray<Commit*>& aheadOfB) {
+    Commit* findCommon(Commit* a, Commit* b, DynArray<Commit*>& aheadOfA, DynArray<Commit*>& aheadOfB) { // for finding the similarities between commits
         aheadOfA = DynArray<Commit*>();
         aheadOfB = DynArray<Commit*>();
         DynArray<Commit*> visitedA, visitedB;
@@ -185,7 +185,7 @@ public:
         }
         return best;
     }
-    bool checkInvariants(const DynArray<Commit*>& heads, std::string& problem) const {
+    bool checkInvariants(const DynArray<Commit*>& heads, std::string& problem) const { // checking if a specifc commit is ok or not
         DynArray<Commit*> all;
         commits.collectValues(all);
         HashMap<unsigned long long, int> expected(hashId);

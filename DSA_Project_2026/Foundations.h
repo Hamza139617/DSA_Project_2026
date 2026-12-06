@@ -1,6 +1,8 @@
 #pragma once
 #include <string>
 
+
+// this file consists of all of the basic datastructures 
 template <typename T>
 void swapValues(T& a, T& b) {
     T temp = a;
@@ -21,7 +23,7 @@ inline unsigned int hashString(const std::string& text) {
     return h;
 }
 
-template <typename T>
+template <typename T> // dynamic array growing at runtime
 class DynArray {
 private:
     T* arr;
@@ -156,7 +158,7 @@ public:
 };
 
 template <typename K, typename V>
-class HashMap {
+class HashMap { 
 private:
     struct Node {
         K key;
@@ -384,3 +386,4 @@ void stableSort(DynArray<T>& list, bool (*before)(const T&, const T&)) {
     if (list.getSize() < 2) return;
     stableSort(&list.get(0), list.getSize(), before);
 }
+// this data structures are the pure backbone of this whole project

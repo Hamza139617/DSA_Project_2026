@@ -2,6 +2,8 @@
 #include <string>
 #include "AllocTracker.h"
 
+// it is just a simple avl tree
+
 struct AVLNode {
     unsigned long long lineId;
     std::string text, author;
@@ -38,7 +40,7 @@ private:
         else parent->right = newChild;
         if (newChild != nullptr) newChild->parent = parent;
     }
-    AVLNode* rotateLeft(AVLNode* node) {
+    AVLNode* rotateLeft(AVLNode* node) { // left rotation 
         AVLNode* top = node->right;
         node->right = top->left;
         if (top->left != nullptr) top->left->parent = node;
@@ -49,7 +51,7 @@ private:
         updateNode(top);
         return top;
     }
-    AVLNode* rotateRight(AVLNode* node) {
+    AVLNode* rotateRight(AVLNode* node) { // right rotation
         AVLNode* top = node->left;
         node->left = top->right;
         if (top->right != nullptr) top->right->parent = node;
@@ -60,7 +62,7 @@ private:
         updateNode(top);
         return top;
     }
-    void rebalanceFrom(AVLNode* node) {
+    void rebalanceFrom(AVLNode* node) { // for rebalancing from
         while (node != nullptr) {
             updateNode(node);
             int balance = balanceOf(node);
@@ -75,15 +77,15 @@ private:
             node = node->parent;
         }
     }
-    static AVLNode* leftmost(AVLNode* node) {
+    static AVLNode* leftmost(AVLNode* node) { // this is the one for getting the left most
         while (node != nullptr && node->left != nullptr) node = node->left;
         return node;
     }
-    static AVLNode* rightmost(AVLNode* node) {
+    static AVLNode* rightmost(AVLNode* node) { // this is for getting the rightmost
         while (node != nullptr && node->right != nullptr) node = node->right;
         return node;
     }
-    AVLNode* copySubtree(const AVLNode* node, AVLNode* newParent) {
+    AVLNode* copySubtree(const AVLNode* node, AVLNode* newParent) { // for copying a subtree
         if (node == nullptr) return nullptr;
         AVLNode* copy = new AVLNode(node->lineId, node->text, node->author);
         copy->height = node->height;
@@ -156,7 +158,7 @@ public:
         rebalanceFrom(attachTo);
         return fresh;
     }
-    void erase(AVLNode* node) {
+    void erase(AVLNode* node) { // for erasing a whole tree
         if (node == nullptr) return;
         AVLNode* start;
         if (node->left == nullptr || node->right == nullptr) {

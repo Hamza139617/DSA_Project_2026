@@ -4,9 +4,9 @@
 #include "Commit.h"
 #include "Clock.h"
 
-class Document;
+class Document; // basic structure of the document
 
-class DocumentHooks {
+class DocumentHooks { // a kind of version of the document
 public:
     virtual ~DocumentHooks() {}
 
@@ -26,14 +26,14 @@ public:
     }
 };
 
-class Document {
+class Document { // represents the overall document
 private:
     std::string name;
     unsigned long long fileId;
     CommitStore& store;
     Commit* head;
     DocText* text;
-    RingQueue<Operation> stagingQueue;
+    RingQueue<Operation> stagingQueue; // a circular queue
     int lastModified;
     bool binned;
     DocumentHooks* hooks;
@@ -42,7 +42,7 @@ private:
     Document& operator=(const Document&) = delete;
 
     Document(const std::string& n, unsigned long long id, const Document& source)
-        : name(n), fileId(id), store(source.store), head(source.head),
+        : name(n), fileId(id), store(source.store), head(source.head), // different kinds of constructors
         text(new DocText(*source.text)), lastModified(now()), binned(false),
         hooks(source.hooks) {
         store.retain(head);
@@ -50,36 +50,36 @@ private:
 
 
 
-    static unsigned long long idOf(const AVLNode* line) {
+    static unsigned long long idOf(const AVLNode* line) { // for identifying the id
         return line == nullptr ? 0 : line->lineId;
     }
 
-    static unsigned long long previousId(const DocText& doc, const AVLNode* line) {
+    static unsigned long long previousId(const DocText& doc, const AVLNode* line) { // for identifying the previous id
         return idOf(doc.select(doc.getTree().rank(line) - 1));
     }
 
-    static bool fail(std::ostream& out, const std::string& reason) {
+    static bool fail(std::ostream& out, const std::string& reason) { // also help in debugging
         out << "error: " << reason << '\n';
         return false;
     }
 
-    bool validateAuthor(const std::string& author, std::ostream& out) const {
+    bool validateAuthor(const std::string& author, std::ostream& out) const { // validationg the authro
         if (!isValidAuthor(author)) return fail(out, "invalid author \"" + author + "\"");
         return true;
     }
 
-    bool validateText(const std::string& value, std::ostream& out) const {
+    bool validateText(const std::string& value, std::ostream& out) const { // validating the the text
         if (value.size() > MAX_TEXT_LENGTH) return fail(out, "line text is longer than 200 characters");
         return true;
     }
 
-    bool checkLineNumber(int n, std::ostream& out) const {
+    bool checkLineNumber(int n, std::ostream& out) const { // validating the line number
         if (n >= 1 && n <= getLineCount()) return true;
         return fail(out, "line " + std::to_string(n) + " does not exist (the document has " +
             std::to_string(getLineCount()) + " lines)");
     }
 
-    bool stage(const Operation& op, int number, std::ostream& out) {
+    bool stage(const Operation& op, int number, std::ostream& out) { // like the github stage 
         if (!text->applyOp(op)) return fail(out, "operation could not be applied");
         stagingQueue.push(op);
         out << "staged " << describeOp(op) << '\n';
@@ -105,7 +105,7 @@ private:
         lastModified = now();
     }
 
-    static void printAhead(const std::string& n, DynArray<Commit*>& commits, std::ostream& out) {
+    static void printAhead(const std::string& n, DynArray<Commit*>& commits, std::ostream& out) { // for showing the head commit
         stableSort(commits, newestFirst);
         int count = commits.getSize();
         out << n << " is " << count << (count == 1 ? " commit ahead" : " commits ahead");
@@ -144,7 +144,7 @@ public:
     unsigned long long getFileId() const { return fileId; }
     Commit* getHead() const { return head; }
     int getLastModified() const { return lastModified; }
-    int getLineCount() const { return text->getLineCount(); }
+    int getLineCount() const { return text->getLineCount(); } // for getting the line count
     int sizeInBytes() const { return text->sizeInBytes(); }
     int stagedCount() const { return stagingQueue.getSize(); }
     bool hasStagedChanges() const { return !stagingQueue.empty(); }
@@ -154,7 +154,7 @@ public:
 
     void setName(const std::string& n) { name = n; }
     void setBinned(bool value) { binned = value; }
-    void setHooks(DocumentHooks* integration) { hooks = integration; }
+    void setHooks(DocumentHooks* integration) { hooks = integration; } // for seting the hooks
 
     bool add(const std::string& author, const std::string& value, std::ostream& out = std::cout) {
         return insert(author, getLineCount() + 1, value, out);
@@ -185,7 +185,7 @@ public:
         return stage(makeDeleteOp(line->lineId, idOf(text->select(n - 1)), line->text, line->author), n, out);
     }
 
-    bool save(std::ostream& out = std::cout) {
+    bool save(std::ostream& out = std::cout) { // for saving the document status
         int count = stagedCount();
         if (count == 0) {
             out << "nothing to save\n";
@@ -202,7 +202,7 @@ public:
 
     bool discard(std::ostream& out = std::cout) {
         int count = stagedCount();
-        if (count == 0) {
+        if (count == 0) { // for discarding a specific status
             out << "nothing to discard\n";
             return true;
         }
@@ -215,7 +215,7 @@ public:
         return true;
     }
 
-    void show(std::ostream& out = std::cout) const {
+    void show(std::ostream& out = std::cout) const { // for showing the status
         if (hooks != nullptr) hooks->printLines(*this, *text, out);
         else out << text->linesText();
         out << name << " | head c" << head->id << " | " << getLineCount()
@@ -225,8 +225,8 @@ public:
             << (hooks == nullptr ? 0 : hooks->blockedLines(*this)) << '\n';
     }
 
-    void authors(std::ostream& out = std::cout) const { out << text->authorsText(); }
-    void log(std::ostream& out = std::cout) const { out << commitLogText(head); }
+    void authors(std::ostream& out = std::cout) const { out << text->authorsText(); } // for getting the author
+    void log(std::ostream& out = std::cout) const { out << commitLogText(head); } 
 
     void tac(std::ostream& out = std::cout) const {
         int i = getLineCount();
@@ -235,7 +235,7 @@ public:
         }
     }
 
-    bool view(unsigned long long commitId, std::ostream& out = std::cout) const {
+    bool view(unsigned long long commitId, std::ostream& out = std::cout) const { // for 
         Commit* target = store.find(commitId);
         if (target == nullptr || !isOnFirstParentChain(head, target))
             return fail(out, "c" + std::to_string(commitId) + " is not in the first-parent history of " + name);
@@ -252,7 +252,7 @@ public:
         return true;
     }
 
-    Document* fork(const std::string& newName, unsigned long long newFileId,
+    Document* fork(const std::string& newName, unsigned long long newFileId, 
         std::ostream& out = std::cout) const {
         if (!canFork(out)) return nullptr;
         return new Document(newName, newFileId, *this);
@@ -274,7 +274,7 @@ public:
         replayChain(head, result);
     }
 
-    bool checkInvariants(std::string& problem) const {
+    bool checkInvariants(std::string& problem) const { // for checking if a specific document is a valid document or not
         if (!text->checkInvariants(name, problem)) return false;
         if (getLineCount() > MAX_LINES) {
             problem = "line-limit: " + name;

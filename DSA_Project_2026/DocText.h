@@ -4,7 +4,7 @@
 #include "AVLTree.h"
 #include "Operation.h"
 
-class DocText {
+class DocText { // represents the text of the document in which the text is stored throught hree
 private:
     AVLTree tree;
     HashMap<unsigned long long, AVLNode*> lineMap;
@@ -23,7 +23,7 @@ public:
         rebuildMap();
         return *this;
     }
-    int getLineCount() const { return tree.getSize(); }
+    int getLineCount() const { return tree.getSize(); } // getting the line cocunt
     const AVLTree& getTree() const { return tree; }
     AVLNode* select(int n) const { return tree.select(n); }
     AVLNode* lastLine() const { return tree.last(); }
@@ -31,7 +31,7 @@ public:
         AVLNode* const* found = lineMap.find(id);
         return found == nullptr ? nullptr : *found;
     }
-    bool applyOp(const Operation& op) {
+    bool applyOp(const Operation& op) { // applying th operation
         if (op.type == OP_INSERT) {
             if (op.lineId == 0 || lineMap.contains(op.lineId)) return false;
             AVLNode* anchor = nullptr;
@@ -63,7 +63,7 @@ public:
         }
         return out;
     }
-    std::string authorsText() const {
+    std::string authorsText() const { // for getting the authors text
         DynArray<std::string> names;
         HashMap<std::string, int> counts(hashString);
         for (AVLNode* cur = tree.first(); cur != nullptr; cur = AVLTree::next(cur)) {
@@ -88,7 +88,7 @@ public:
             total += static_cast<int>(cur->text.size()) + 1;
         return total;
     }
-    bool sameAs(const DocText& other) const {
+    bool sameAs(const DocText& other) const { // for checking if a specific doctext is as sames as another one
         AVLNode* a = tree.first();
         AVLNode* b = other.tree.first();
         while (a != nullptr && b != nullptr) {
@@ -98,7 +98,7 @@ public:
         }
         return a == nullptr && b == nullptr;
     }
-    bool checkInvariants(const std::string& name, std::string& problem) const {
+    bool checkInvariants(const std::string& name, std::string& problem) const { 
         if (!tree.checkInvariants(problem)) {
             std::string::size_type colon = problem.find(": ");
             if (colon != std::string::npos) problem.insert(colon + 2, name + ", ");
