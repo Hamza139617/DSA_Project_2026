@@ -213,6 +213,90 @@ bool isLive(ExplorerNode* node) const {
 
     return false;
 }
+void collectDocuments(ExplorerNode* node,
+                      DynArray<Document*>& out) const {
+    if (node == nullptr)
+        return;
+
+    if (!node->isFolder) {
+        if (node->document != nullptr)
+            out.push(node->document);
+
+        return;
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        collectDocuments(node->children.get(i), out);
+    }
+}
+
+bool checkSubtree(
+    ExplorerNode* node,
+    ExplorerNode* parent,
+    bool binned,
+    DynArray<ExplorerNode*>& visited,
+    HashMap<unsigned long long, bool>& ids,
+    std::string& problem) const {
+
+    if (node == nullptr || node->parent != parent) {
+        problem = "explorer: invalid parent pointer";
+        return false;
+    }
+
+    for (int i = 0; i < visited.getSize(); i++) {
+        if (visited.get(i) == node) {
+            problem = "explorer: repeated node or cycle";
+            return false;
+        }
+    }
+
+    visited.push(node);
+
+    if (!binned) {
+        if (findByPath(getAbsolutePath(node)) != node) {
+            problem = "explorer: incorrect path entry";
+            return false;
+        }
+    }
+
+    if (node->isFolder) {
+        if (node->document != nullptr) {
+            problem = "explorer: folder contains document pointer";
+            return false;
+        }
+    }
+    else {
+        if (node->document == nullptr ||
+            node->children.getSize() != 0) {
+            problem = "explorer: invalid file node";
+            return false;
+        }
+
+        if (node->fileId == 0 ||
+            ids.contains(node->fileId) ||
+            node->fileId != node->document->getFileId()) {
+
+            problem = "explorer: invalid or duplicate FileID";
+            return false;
+        }
+
+        ids.insert(node->fileId, true);
+
+        if (node->document->isBinned() != binned) {
+            problem = "explorer: incorrect bin status";
+            return false;
+        }
+    }
+
+    for (int i = 0; i < node->children.getSize(); i++) {
+        if (!checkSubtree(node->children.get(i), node,
+                          binned, visited, ids, problem)) {
+            return false;
+        }
+    }
+
+    return true;
+}
 
 public:
     void setDocumentHooks(DocumentHooks* hooks) {
@@ -256,10 +340,13 @@ public:
 
     std::string path = "";
 
-    while (node != root) {
+    while (node != nullptr && node != root) {
         path = "/" + node->name + path;
         node = node->parent;
     }
+
+    if (node == nullptr)
+        return "";
 
     return path;
 }
@@ -867,5 +954,125 @@ void emptybin() {
 
     std::cout << " deleted permanently, "
               << documents << " documents freed\n";
+}
+
+// fork ka concept which is used to make a copy of folder keeping the structure which we cannot edit    
+Document* fork(const std::string& sourceName,
+               const std::string& newName) {
+
+    ExplorerNode* source = resolvePath(sourceName);
+
+    if (source == nullptr) {
+        std::cout << "error: " << sourceName
+                  << " does not exist\n";
+        return nullptr;
+    }
+
+    if (source->isFolder) {
+        std::cout << "error: " << sourceName
+                  << " is a folder, not a document\n";
+        return nullptr;
+    }
+
+    if (!isValidName(newName) || newName == "..") {
+        std::cout << "error: invalid name \""
+                  << newName << "\"\n";
+        return nullptr;
+    }
+
+    ExplorerNode* parent = source->parent;
+
+    std::string path = getAbsolutePath(parent);
+
+    if (path != "/")
+        path += "/";
+
+    path += newName;
+
+    if (pathTable.contains(path)) {
+        std::cout << "error: " << newName
+                  << " already exists in "
+                  << getAbsolutePath(parent) << "\n";
+        return nullptr;
+    }
+
+    if (documentCount >= 50) {
+        std::cout << "error: limit of 50 documents reached\n";
+        return nullptr;
+    }
+
+    Document* copied = source->document->fork(
+        newName, nextFileId
+    );
+
+    if (copied == nullptr)
+        return nullptr;
+
+    ExplorerNode* file = new ExplorerNode(
+        newName, false, parent
+    );
+
+    file->fileId = nextFileId;
+    file->document = copied;
+
+    parent->children.push(file);
+    pathTable.insert(path, file);
+
+    nextFileId++;
+    documentCount++;
+
+    std::cout << "created " << newName
+              << " (F" << file->fileId
+              << ") as a fork of " << source->name
+              << " at c" << copied->getHead()->id << "\n";
+
+    return copied;
+}
+
+void getAllDocuments(DynArray<Document*>& out) const {
+    out = DynArray<Document*>();
+
+    collectDocuments(root, out);
+    collectDocuments(binRoot, out);
+}
+
+bool checkInvariants(std::string& problem) const {
+    DynArray<ExplorerNode*> visited;
+    HashMap<unsigned long long, bool> ids(hashId);
+
+    if (!checkSubtree(root, nullptr, false,
+                      visited, ids, problem))
+        return false;
+
+    if (visited.getSize() != pathTable.getSize()) {
+        problem = "explorer: path table size mismatch";
+        return false;
+    }
+
+    if (!checkSubtree(binRoot, nullptr, true,
+                      visited, ids, problem))
+        return false;
+
+    if (ids.getSize() != documentCount ||
+        documentCount > 50) {
+        problem = "explorer: incorrect document count";
+        return false;
+    }
+
+    if (binEntries.getSize() != binRoot->children.getSize()) {
+        problem = "explorer: incorrect bin count";
+        return false;
+    }
+
+    for (int i = 0; i < binEntries.getSize(); i++) {
+        if (binEntries.get(i).node !=
+            binRoot->children.get(i)) {
+
+            problem = "explorer: incorrect bin entry";
+            return false;
+        }
+    }
+
+    return true;
 }
 };
