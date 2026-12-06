@@ -361,6 +361,7 @@ public:
     }
 
     CommitStore& getCommitStore() { return commitStore; }
+    const CommitStore& getCommitStore() const { return commitStore; }
 
     ExplorerNode* findLiveFile(unsigned long long fileId) const {
         ExplorerNode* const* file = fileTable.find(fileId);
@@ -889,32 +890,14 @@ void bin() const {
     }
 }
 
-void restore(int binId) {
-    int index = -1;
-
+int findBinIndex(int binId) const {
     for (int i = 0; i < binEntries.getSize(); i++) {
-        if (binEntries.get(i).binId == binId) {
-            index = i;
-            break;
-        }
+        if (binEntries.get(i).binId == binId) return i;
     }
+    return -1;
+}
 
-    if (index == -1) {
-        std::cout << "error: the bin has no item "
-                  << binId << "\n";
-        return;
-    }
-
-    BinEntry entry = binEntries.get(index);
-
-    ExplorerNode* node = entry.node;
-    ExplorerNode* parent = entry.originalParent;
-
-    bool parentMissing = !isLive(parent);
-
-    if (parentMissing)
-        parent = root;
-
+std::string restoreName(const BinEntry& entry, const std::string& path) const {
     std::string name = entry.originalName;
     std::string extension = getExtension(name);
 
@@ -922,28 +905,57 @@ void restore(int binId) {
         0, name.size() - extension.size()
     );
 
-    std::string path = getAbsolutePath(parent);
-
-    if (path != "/")
-        path += "/";
-
-    bool renamed = false;
-
     while (pathTable.contains(path + name)) {
         base += "_restored";
         name = base + extension;
-        renamed = true;
+    }
+    return name;
+}
+
+bool validateRestorePath(const BinEntry& entry, const std::string& path, std::string& cycle) const {
+    if (documentHooks == nullptr) return true;
+    DynArray<ProjectedDocument> projected;
+    collectRestorePaths(entry.node, path, projected);
+    return documentHooks->validateRestore(projected, cycle);
+}
+
+unsigned long long getNextFileId() const { return nextFileId; }
+int getNextBinId() const { return nextBinId; }
+
+int getRestorableBinIds(DynArray<int>& ids) const {
+    for (int i = 0; i < binEntries.getSize(); i++) {
+        const BinEntry& entry = binEntries.get(i);
+        ExplorerNode* parent = isLive(entry.originalParent) ? entry.originalParent : root;
+        std::string path = getAbsolutePath(parent);
+        if (path != "/") path += '/';
+        std::string cycle;
+        if (validateRestorePath(entry, path + restoreName(entry, path), cycle))
+            ids.push(entry.binId);
+    }
+    return binEntries.getSize();
+}
+
+void restore(int binId) {
+    int index = findBinIndex(binId);
+    if (index == -1) {
+        std::cout << "error: the bin has no item " << binId << "\n";
+        return;
     }
 
-    if (documentHooks != nullptr) {
-        DynArray<ProjectedDocument> projected;
-        collectRestorePaths(node, path + name, projected);
-        std::string cycle;
-        if (!documentHooks->validateRestore(projected, cycle)) {
-            std::cout << "error: restore rejected, it would create an embed cycle\n"
-                      << "  " << cycle << '\n';
-            return;
-        }
+    BinEntry entry = binEntries.get(index);
+    ExplorerNode* node = entry.node;
+    bool parentMissing = !isLive(entry.originalParent);
+    ExplorerNode* parent = parentMissing ? root : entry.originalParent;
+    std::string path = getAbsolutePath(parent);
+    if (path != "/") path += '/';
+    std::string name = restoreName(entry, path);
+    bool renamed = name != entry.originalName;
+
+    std::string cycle;
+    if (!validateRestorePath(entry, path + name, cycle)) {
+        std::cout << "error: restore rejected, it would create an embed cycle\n"
+                  << "  " << cycle << '\n';
+        return;
     }
 
     detachChild(binRoot, node);

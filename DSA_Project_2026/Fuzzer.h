@@ -36,6 +36,7 @@ struct FuzzState {
     int binCount = 0;
     bool atRoot = true;
     bool spamBlocked = false;
+    bool saveAllowed = true;
 };
 
 class FuzzEngine {
@@ -45,6 +46,7 @@ public:
     virtual void snapshot(FuzzState& state) const = 0;
     virtual bool canEmbed(const std::string& target) const = 0;
     virtual bool canMerge(const FuzzFile& incoming, const FuzzFile& target) const = 0;
+    virtual bool canFork(const FuzzFile&, const std::string&) const { return true; }
     virtual bool execute(const std::string& command, std::istream& answers) = 0;
     virtual bool check(std::string& problem) const = 0;
 };
@@ -67,20 +69,28 @@ public:
     FuzzAnswers(FuzzRandom& rng, std::ostream& file) : random(rng), script(file) {}
 };
 
+struct FuzzChoice {
+    std::string command;
+    int forkIndex;
+
+    FuzzChoice(const std::string& text = "", int file = -1) : command(text), forkIndex(file) {}
+};
+
 inline std::string fuzzCommand(FuzzEngine& engine, const FuzzState& state,
     FuzzRandom& rng, int step) {
-    DynArray<std::string> choices;
+    DynArray<FuzzChoice> choices;
     const std::string suffix = std::to_string(step);
+    const std::string forkName = "fork" + suffix + ".txt";
     const std::string text = "\"word" + std::to_string(rng.choose(100)) +
         " maple spam\"";
     if (state.totalDocuments < 50)
         for (int i = 0; i < 4; ++i) choices.push("new fuzz" + suffix + ".txt");
     if (state.folders.getSize() < 8 && state.atRoot) choices.push("mkdir dir" + suffix);
-    if (!state.atRoot) choices.push("cd /");
+    if (!state.atRoot) choices.push(std::string("cd /"));
     if (state.atRoot && state.folders.getSize() > 0)
         choices.push("cd " + state.folders.get(rng.choose(state.folders.getSize())));
-    choices.push(state.spamBlocked ? "unblock spam" : "block spam");
-    if (state.binCount > 0) choices.push("emptybin");
+    choices.push(std::string(state.spamBlocked ? "unblock spam" : "block spam"));
+    if (state.binCount > 0) choices.push(std::string("emptybin"));
     for (int i = 0; i < state.restorable.getSize(); ++i)
         choices.push("restore " + std::to_string(state.restorable.get(i)));
     for (int i = 0; i < state.files.getSize(); ++i) {
@@ -93,7 +103,7 @@ inline std::string fuzzCommand(FuzzEngine& engine, const FuzzState& state,
         if (!file.staged) {
             choices.push("rm " + file.path);
             if (state.totalDocuments < 50)
-                choices.push("fork " + file.name + " fork" + suffix + ".txt");
+                choices.push(FuzzChoice("fork " + file.path + " " + forkName, i));
         }
     }
     if (state.currentFile >= 0 && state.currentFile < state.files.getSize()) {
@@ -108,21 +118,33 @@ inline std::string fuzzCommand(FuzzEngine& engine, const FuzzState& state,
             choices.push("as carol delete " + line);
         }
         if (current.staged) {
-            for (int i = 0; i < 5; ++i) choices.push("save");
-            choices.push("discard");
+            if (state.saveAllowed)
+                for (int i = 0; i < 5; ++i) choices.push(std::string("save"));
+            choices.push(std::string("discard"));
         }
         for (int i = 0; i < state.files.getSize(); ++i) {
             if (i == state.currentFile) continue;
             const FuzzFile& other = state.files.get(i);
-            if (current.lines < 30 && engine.canEmbed(other.path))
+            if (current.lines < 30 && state.saveAllowed && engine.canEmbed(other.path))
                 choices.push("as carol embed " + other.path);
             if (!current.staged && !other.staged && current.rootCommit == other.rootCommit &&
                 engine.canMerge(other, current))
-                choices.push("merge " + other.name + " into " + current.name);
+                choices.push("merge " + other.path + " into " + current.path);
         }
     }
-    return choices.get(rng.choose(choices.getSize()));
+    while (true) {
+        int index = rng.choose(choices.getSize());
+        const FuzzChoice& choice = choices.get(index);
+        if (choice.forkIndex == -1 || engine.canFork(state.files.get(choice.forkIndex), forkName))
+            return choice.command;
+        choices.removeAt(index);
+    }
 }
+
+struct FuzzInvariantCheck {
+    const FuzzEngine& engine;
+    bool operator()(std::string& problem) const { return engine.check(problem); }
+};
 
 inline bool runSeededFuzzer(FuzzEngine& engine, unsigned long long seed,
     int count, std::ostream& out = std::cout) {// runs random commands and checks for any inconsistancy
@@ -142,14 +164,17 @@ inline bool runSeededFuzzer(FuzzEngine& engine, unsigned long long seed,
         const std::string command = fuzzCommand(engine, state, rng, step);
         script << command << '\n';
         script.flush();
+        if (!script) { out << "error: cannot write " << filename << '\n'; return false; }
         FuzzAnswers buffer(rng, script);
         std::istream answers(&buffer);
-        if (!script || !engine.execute(command, answers)) {
-            out << "error: fuzz stopped at command " << step + 1 << '\n';
+        bool accepted = engine.execute(command, answers);
+        if (!script) { out << "error: cannot write " << filename << '\n'; return false; }
+        if (!checker.afterCommand(FuzzInvariantCheck{engine}, out)) return false;
+        if (!accepted) {
+            out << "error: fuzz generated a rejected command at step " << step + 1
+                << ": " << command << '\n';
             return false;
         }
-        if (!script) { out << "error: cannot write " << filename << '\n'; return false; }
-        if (!checker.afterCommand([&](std::string& problem) { return engine.check(problem); }, out)) return false;
     }
     out << "fuzz " << seed << ": " << count << " commands run, written to " << filename << '\n';
     checker.stop(out);
